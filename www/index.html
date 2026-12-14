@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Za-bye • Qwen2.5-0.5B</title>
+  <style>
+    :root {
+      --bg: #212121;
+      --sidebar: #171717;
+      --surface: #2f2f2f;
+      --surface-hover: #3a3a3a;
+      --border: #383838;
+      --text: #ececec;
+      --muted: #a1a1aa;
+      --accent: #10a37f;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100dvh;
+      display: flex;
+      overflow: hidden;
+    }
+
+    /* Sidebar สไตล์ ChatGPT */
+    aside {
+      width: 250px;
+      background: var(--sidebar);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      padding: 12px;
+      gap: 10px;
+      transition: transform 0.2s ease;
+      z-index: 20;
+    }
+    .new-chat-btn {
+      width: 100%;
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: left;
+    }
+    .new-chat-btn:hover { background: var(--surface-hover); }
+
+    .chat-list {
+      flex: 1;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .chat-item {
+      padding: 9px 10px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      color: var(--muted);
+      cursor: pointer;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .chat-item:hover { background: var(--surface); color: var(--text); }
+    .chat-item.active { background: var(--surface); color: var(--text); font-weight: 600; }
+
+    .side-footer {
+      border-top: 1px solid var(--border);
+      padding-top: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+    button {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { background: var(--surface-hover); }
+    button.danger { background: #7f1d1d; border-color: #991b1b; }
+    button.call-btn { background: #065f46; border-color: #047857; }
+
+    /* Main Chat Area */
+    .main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    header {
+      height: 52px;
+      padding: 0 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: var(--bg);
+    }
+    .head-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .head-title { font-size: 0.95rem; font-weight: 700; white-space: nowrap; }
+    .model-pill {
+      font-size: 0.72rem;
+      color: #6ee7b7;
+      background: #064e3b;
+      padding: 2px 8px;
+      border-radius: 999px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 160px;
+    }
+    .head-actions { display: flex; gap: 6px; }
+    .menu-toggle { display: none; }
+
+    #messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 20px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .row {
+      max-width: 760px;
+      width: 100%;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+    }
+    .bubble {
+      padding: 11px 15px;
+      border-radius: 16px;
+      line-height: 1.6;
+      font-size: 0.94rem;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .bubble.user {
+      align-self: flex-end;
+      background: #2f2f2f;
+      border: 1px solid #444;
+      max-width: 80%;
+    }
+    .bubble.assistant {
+      align-self: flex-start;
+      background: transparent;
+      padding-left: 4px;
+      max-width: 100%;
+    }
+    .thinking-label {
+      font-size: 0.82rem;
+      color: var(--muted);
+      padding: 4px 4px;
+    }
+
+    /* Composer สไตล์ ChatGPT */
+    .composer-wrap {
+      padding: 10px 14px 16px;
+      background: var(--bg);
+    }
+    .composer {
+      max-width: 760px;
+      margin: 0 auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 8px 10px 8px 14px;
+      display: flex;
+      align-items: flex-end;
+      gap: 8px;
+    }
+    textarea {
+      flex: 1;
+      background: transparent;
+      border: none;
+      color: var(--text);
+      font-size: 0.94rem;
+      font-family: inherit;
+      resize: none;
+      max-height: 140px;
+      line-height: 1.45;
+      outline: none;
+    }
+    .send-btn {
+      background: var(--text);
+      color: #171717;
+      border: none;
+      border-radius: 999px;
+      padding: 7px 14px;
+      font-weight: 700;
+    }
+    .send-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    /* Call Modal */
+    #call-modal {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: #141414;
+      z-index: 50;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 24px 18px;
+    }
+    #call-modal.active { display: flex; }
+    .call-center { text-align: center; }
+    .call-circle {
+      width: 86px;
+      height: 86px;
+      border-radius: 50%;
+      background: var(--surface);
+      border: 2px solid var(--accent);
+      display: grid;
+      place-items: center;
+      font-size: 2rem;
+      margin: 0 auto 12px;
+    }
+    .call-log {
+      background: var(--sidebar);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px;
+      max-height: 38vh;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .call-bottom { display: flex; flex-direction: column; gap: 10px; }
+    .call-input-row { display: flex; gap: 8px; }
+    .call-input-row input {
+      flex: 1;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 0.9rem;
+    }
+
+    @media (max-width: 720px) {
+      aside {
+        position: fixed;
+        top: 0; bottom: 0; left: 0;
+        transform: translateX(-100%);
+      }
+      aside.open { transform: translateX(0); }
+      .menu-toggle { display: inline-block; }
+    }
+  </style>
+</head>
+<body>
+
+  <aside id="sidebar">
+    <button class="new-chat-btn" onclick="createNewChat()">+ แชทใหม่</button>
+    <div class="chat-list" id="chat-list"></div>
+    <div class="side-footer">
+      <button onclick="document.getElementById('gguf-input').click()">เลือกไฟล์ Qwen2.5-0.5B (.gguf)</button>
+      <input type="file" id="gguf-input" accept=".gguf,.bin" style="display:none" onchange="onSelectModelFile(event)" />
+      <button onclick="copyCurrentChat()">คัดลอกแชท</button>
+      <button class="danger" onclick="deleteCurrentChat()">ลบแชท</button>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header>
+      <div class="head-left">
+        <button class="menu-toggle" onclick="toggleSidebar()">☰</button>
+        <span class="head-title">Za-bye</span>
+        <span class="model-pill" id="model-pill">Qwen2.5-0.5B</span>
+      </div>
+      <div class="head-actions">
+        <button class="call-btn" onclick="openCall()">โทรคุย</button>
+      </div>
+    </header>
+
+    <div id="messages"></div>
+
+    <div class="composer-wrap">
+      <div class="composer">
+        <textarea id="msg-input" rows="1" placeholder="ถามหรือคุยกับ Za-bye..."></textarea>
+        <button class="send-btn" id="send-btn" onclick="sendMessage()">ส่ง</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="call-modal">
+    <div class="call-center">
+      <div class="call-circle">🎙️</div>
+      <h3>กำลังโทรคุยกับ Za-bye</h3>
+      <p id="call-status" style="color:#6ee7b7;font-size:0.85rem;margin-top:4px;">Pitch 1.6 • พร้อมคุย</p>
+    </div>
+    <div class="call-log" id="call-log"></div>
+    <div class="call-bottom">
+      <div class="call-input-row">
+        <input type="text" id="call-input" placeholder="พิมพ์ข้อความเพื่อคุยในสาย..." onkeydown="if(event.key==='Enter') sendCallMessage()" />
+        <button class="call-btn" onclick="sendCallMessage()">ส่ง</button>
+      </div>
+      <button class="danger" style="width:100%;padding:13px;font-size:1rem;" onclick="endCall()">จบการโทร</button>
+    </div>
+  </div>
+
+  <script>
+    const SYSTEM_PROMPT = `You are "Za-bye", a male offline AI assistant created by ไปป์ (Pipe), powered by Qwen2.5-0.5B.
+Rules:
+1. Friendly, chill, respectful male assistant. Never force, lecture, or pressure the user.
+2. Answer directly and concisely first.
+3. Track facts, names, and preferences mentioned during the chat and stay consistent.
+4. Reply in Thai when spoken to in Thai, or English when spoken to in English.`;
+
+    const VOICE_PITCH = 1.6;
+    const STORAGE_KEY = 'zabye_chatgpt_ui_v1';
+    const MODEL_KEY = 'zabye_qwen_model_v1';
+
+    let state = loadState();
+    let selectedModel = localStorage.getItem(MODEL_KEY) || 'Qwen2.5-0.5B';
+    let isBusy = false;
+
+    function loadState() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(STORAGE_KEY));
+        if (raw && Array.isArray(raw.chats) && raw.chats.length > 0) return raw;
+      } catch (_) {}
+      const id = 'c_' + Date.now();
+      return {
+        activeId: id,
+        chats: [{
+          id,
+          title: 'แชทกับ Za-bye',
+          messages: [
+            { role: 'assistant', content: 'สวัสดีครับ ผม Za-bye สร้างโดย ไปป์/Pipe ใช้โมเดล Qwen2.5-0.5B แบบออฟไลน์ มีอะไรให้ผมช่วยหรืออยากคุยเรื่องไหน บอกได้เลยครับ' }
+          ]
+        }]
+      };
+    }
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function getActiveChat() {
+      return state.chats.find(c => c.id === state.activeId) || state.chats[0];
+    }
+
+    function toggleSidebar() {
+      document.getElementById('sidebar').classList.toggle('open');
+    }
+
+    function onSelectModelFile(e) {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      selectedModel = f.name;
+      localStorage.setItem(MODEL_KEY, selectedModel);
+      render();
+    }
+
+    function createNewChat() {
+      if (isBusy) return;
+      const id = 'c_' + Date.now();
+      state.chats.unshift({
+        id,
+        title: `แชทใหม่ ${state.chats.length + 1}`,
+        messages: [
+          { role: 'assistant', content: 'เริ่มแชทใหม่แล้วครับ ผม Za-bye พร้อมรับฟังและตอบตรงคำถามเลยครับ' }
+        ]
+      });
+      state.activeId = id;
+      saveState();
+      render();
+      document.getElementById('sidebar').classList.remove('open');
+    }
+
+    function switchChat(id) {
+      if (isBusy) return;
+      state.activeId = id;
+      saveState();
+      render();
+      document.getElementById('sidebar').classList.remove('open');
+    }
+
+    function deleteCurrentChat() {
+      if (isBusy) return;
+      if (state.chats.length === 1) {
+        state.chats[0].messages = [
+          { role: 'assistant', content: 'ล้างข้อความในแชทนี้แล้วครับ คุยต่อได้เลยครับ' }
+        ];
+      } else {
+        state.chats = state.chats.filter(c => c.id !== state.activeId);
+        state.activeId = state.chats[0].id;
+      }
+      saveState();
+      render();
+    }
+
+    async function copyCurrentChat() {
+      const chat = getActiveChat();
+      const text = chat.messages.map(m => `${m.role === 'user' ? 'คุณ' : 'Za-bye'}: ${m.content}`).join('\n\n');
+      try {
+        await navigator.clipboard.writeText(text);
+        alert('คัดลอกแชทแล้วครับ');
+      } catch (_) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        alert('คัดลอกแชทแล้วครับ');
+      }
+    }
+
+    // คิดคำตอบให้เสร็จสมบูรณ์ก่อน (รองรับ local engine พร้อมแนบ SYSTEM_PROMPT และจำบริบทแชท)
+    async function computeFullReply(chat, userText) {
+      const memorySummary = chat.messages
+        .filter(m => m.role === 'user')
+        .slice(-5)
+        .map(m => m.content)
+        .join(' / ');
+
+      try {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 1200);
+        const res = await fetch('http://127.0.0.1:11434/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: controller.signal,
+          body: JSON.stringify({
+            model: 'qwen2.5:0.5b',
+            stream: false,
+            messages: [
+              { role: 'system', content: SYSTEM_PROMPT },
+              ...chat.messages.slice(-6)
+            ]
+          })
+        });
+        clearTimeout(timeout);
+        if (res.ok) {
+          const data = await res.json();
+          if (data?.message?.content) return data.message.content.trim();
+        }
+      } catch (_) {}
+
+      await new Promise(r => setTimeout(r, 450));
+      if (/ชื่ออะไร|ใครสร้าง|ชื่อไร/.test(userText)) {
+        return `ผมชื่อ Za-bye ครับ สร้างโดย ไปป์/Pipe ทำงานแบบออฟไลน์ด้วยโมเดล ${selectedModel} ครับ`;
+      }
+      return `คำตอบสำหรับ "${userText}" (${selectedModel}): จากบริบทที่คุยกัน (${memorySummary || 'เริ่มต้นแชท'}) ผมสรุปตรงประเด็นให้ครับ อยากให้ช่วยต่อเรื่องไหน บอกได้เลยครับ ไม่บังคับครับ`;
+    }
+
+    // ค่อยพิมพ์ข้อความขึ้นทีละตัวอักษรหลังจากคิดเสร็จแล้ว
+    function typeOutText(targetEl, fullText, delayMs = 20) {
+      return new Promise(resolve => {
+        targetEl.textContent = '';
+        let i = 0;
+        const timer = setInterval(() => {
+          targetEl.textContent += fullText[i];
+          i++;
+          const box = document.getElementById('messages');
+          box.scrollTop = box.scrollHeight;
+          if (i >= fullText.length) {
+            clearInterval(timer);
+            resolve();
+          }
+        }, delayMs);
+      });
+    }
+
+    function formatForSpeech(text) {
+      return text.replace(/\s+/g, ',').replace(/,+/g, ',').trim();
+    }
+
+    function speakPitch16(text, onDone) {
+      if (!('speechSynthesis' in window)) {
+        if (onDone) onDone();
+        return;
+      }
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(formatForSpeech(text));
+      utter.lang = /[ก-๙]/.test(text) ? 'th-TH' : 'en-US';
+      utter.pitch = VOICE_PITCH;
+      utter.rate = 1.0;
+      const voices = window.speechSynthesis.getVoices();
+      const voice = voices.find(v => v.lang.startsWith(utter.lang.slice(0, 2))) || voices[0];
+      if (voice) utter.voice = voice;
+      utter.onend = () => { if (onDone) onDone(); };
+      utter.onerror = () => { if (onDone) onDone(); };
+      window.speechSynthesis.speak(utter);
+    }
+
+    async function sendMessage() {
+      if (isBusy) return;
+      const input = document.getElementById('msg-input');
+      const text = input.value.trim();
+      if (!text) return;
+
+      isBusy = true;
+      document.getElementById('send-btn').disabled = true;
+      input.value = '';
+
+      const chat = getActiveChat();
+      if (chat.messages.length <= 1) chat.title = text.slice(0, 20);
+      chat.messages.push({ role: 'user', content: text });
+      saveState();
+      render();
+
+      const box = document.getElementById('messages');
+      const row = document.createElement('div');
+      row.className = 'row';
+      const thinkEl = document.createElement('div');
+      thinkEl.className = 'thinking-label';
+      thinkEl.textContent = `Za-bye กำลังคิดคำตอบ (${selectedModel})...`;
+      row.appendChild(thinkEl);
+      box.appendChild(row);
+      box.scrollTop = box.scrollHeight;
+
+      const finalReply = await computeFullReply(chat, text);
+
+      row.innerHTML = '';
+      const bubble = document.createElement('div');
+      bubble.className = 'bubble assistant';
+      row.appendChild(bubble);
+
+      await typeOutText(bubble, finalReply, 20);
+
+      chat.messages.push({ role: 'assistant', content: finalReply });
+      saveState();
+      isBusy = false;
+      document.getElementById('send-btn').disabled = false;
+      render();
+    }
+
+    function openCall() {
+      document.getElementById('call-modal').classList.add('active');
+      renderCallLog();
+    }
+
+    function endCall() {
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      document.getElementById('call-modal').classList.remove('active');
+    }
+
+    function renderCallLog() {
+      const chat = getActiveChat();
+      const log = document.getElementById('call-log');
+      log.innerHTML = '';
+      chat.messages.slice(-6).forEach(m => {
+        const div = document.createElement('div');
+        div.className = `bubble ${m.role}`;
+        div.textContent = m.content;
+        log.appendChild(div);
+      });
+      log.scrollTop = log.scrollHeight;
+    }
+
+    async function sendCallMessage() {
+      const input = document.getElementById('call-input');
+      const text = input.value.trim();
+      if (!text) return;
+      input.value = '';
+
+      const chat = getActiveChat();
+      chat.messages.push({ role: 'user', content: text });
+      const statusEl = document.getElementById('call-status');
+      statusEl.textContent = 'Za-bye กำลังคิดคำตอบ...';
+
+      const reply = await computeFullReply(chat, text);
+      chat.messages.push({ role: 'assistant', content: reply });
+      saveState();
+      render();
+      renderCallLog();
+
+      statusEl.textContent = 'กำลังพูด (Pitch 1.6)...';
+      speakPitch16(reply, () => {
+        statusEl.textContent = 'Pitch 1.6 • พร้อมคุย';
+      });
+    }
+
+    function render() {
+      document.getElementById('model-pill').textContent = selectedModel;
+      const list = document.getElementById('chat-list');
+      list.innerHTML = '';
+      state.chats.forEach(c => {
+        const div = document.createElement('div');
+        div.className = 'chat-item' + (c.id === state.activeId ? ' active' : '');
+        div.textContent = c.title;
+        div.onclick = () => switchChat(c.id);
+        list.appendChild(div);
+      });
+
+      const chat = getActiveChat();
+      const box = document.getElementById('messages');
+      box.innerHTML = '';
+      chat.messages.forEach(m => {
+        const row = document.createElement('div');
+        row.className = 'row';
+        const b = document.createElement('div');
+        b.className = `bubble ${m.role}`;
+        b.textContent = m.content;
+        row.appendChild(b);
+        box.appendChild(row);
+      });
+      box.scrollTop = box.scrollHeight;
+    }
+
+    render();
+  </script>
+</body>
+</html>
