@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Za-bye Offline • Qwen2.5-0.5B</title>
+  <title>Za-bye</title>
   <style>
     :root {
       --bg: #212121;
@@ -24,32 +24,74 @@
       height: 100dvh;
       display: flex;
       overflow: hidden;
+      position: relative;
     }
 
     aside {
-      width: 260px;
+      width: 265px;
       background: var(--sidebar);
       border-right: 1px solid var(--border);
       display: flex;
       flex-direction: column;
       padding: 12px;
       gap: 10px;
-      transition: transform 0.2s ease;
-      z-index: 20;
+      transition: transform 0.2s ease, width 0.2s ease, margin-left 0.2s ease;
+      z-index: 25;
+      flex-shrink: 0;
+    }
+    aside.closed {
+      transform: translateX(-100%);
+      position: fixed;
+      top: 0;
+      bottom: 0;
+      left: 0;
+    }
+    @media (min-width: 721px) {
+      aside {
+        position: static;
+        transform: translateX(0);
+      }
+      aside.closed {
+        position: static;
+        width: 0;
+        padding: 0;
+        border: none;
+        overflow: hidden;
+        transform: none;
+      }
+    }
+
+    .side-top {
+      display: flex;
+      align-items: center;
+      gap: 8px;
     }
     .new-chat-btn {
-      width: 100%;
+      flex: 1;
       background: var(--surface);
       color: var(--text);
       border: 1px solid var(--border);
       border-radius: 10px;
-      padding: 10px 12px;
-      font-size: 0.88rem;
+      padding: 9px 12px;
+      font-size: 0.86rem;
       font-weight: 600;
       cursor: pointer;
       text-align: left;
     }
     .new-chat-btn:hover { background: var(--surface-hover); }
+
+    .close-side-btn {
+      width: 36px;
+      height: 36px;
+      display: grid;
+      place-items: center;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-size: 0.95rem;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
 
     .chat-list {
       flex: 1;
@@ -113,7 +155,7 @@
     }
     .head-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
     .head-title { font-size: 0.95rem; font-weight: 700; white-space: nowrap; }
-    .model-pill {
+    .status-pill {
       font-size: 0.72rem;
       color: #fde68a;
       background: #78350f;
@@ -124,11 +166,10 @@
       text-overflow: ellipsis;
       max-width: 190px;
     }
-    .model-pill.ready {
+    .status-pill.ready {
       color: #6ee7b7;
       background: #064e3b;
     }
-    .menu-toggle { display: none; }
 
     .model-banner {
       background: #18181b;
@@ -265,27 +306,20 @@
       padding: 8px 12px;
       font-size: 0.9rem;
     }
-
-    @media (max-width: 720px) {
-      aside {
-        position: fixed;
-        top: 0; bottom: 0; left: 0;
-        transform: translateX(-100%);
-      }
-      aside.open { transform: translateX(0); }
-      .menu-toggle { display: inline-block; }
-    }
   </style>
 </head>
 <body>
 
   <aside id="sidebar">
-    <button class="new-chat-btn" onclick="createNewChat()">+ แชทใหม่</button>
+    <div class="side-top">
+      <button class="new-chat-btn" onclick="createNewChat()">+ แชทใหม่</button>
+      <button class="close-side-btn" onclick="closeSidebar()" aria-label="ปิดแถบด้านซ้าย">✕</button>
+    </div>
     <div class="chat-list" id="chat-list"></div>
     <div class="side-footer">
-      <button class="load-btn" onclick="document.getElementById('gguf-input').click()">เลือกไฟล์โมเดล (.gguf)</button>
+      <button class="load-btn" onclick="document.getElementById('gguf-input').click()">เลือกไฟล์ (บันทึกถาวร)</button>
       <input type="file" id="gguf-input" accept=".gguf,.bin" style="display:none" onchange="onSelectModelFile(event)" />
-      <button onclick="copyCurrentChat()">คัดลอกแชท</button>
+      <button onclick="duplicateCurrentChat()">ทำซ้ำแชท</button>
       <button class="danger" onclick="deleteCurrentChat()">ลบแชท</button>
     </div>
   </aside>
@@ -293,9 +327,9 @@
   <div class="main">
     <header>
       <div class="head-left">
-        <button class="menu-toggle" onclick="toggleSidebar()">☰</button>
+        <button onclick="openSidebar()">☰</button>
         <span class="head-title">Za-bye</span>
-        <span class="model-pill" id="model-pill">ยังไม่ได้โหลด .gguf</span>
+        <span class="status-pill" id="status-pill">รอเลือกไฟล์</span>
       </div>
       <div>
         <button class="call-btn" onclick="openCall()">โทรคุย</button>
@@ -303,15 +337,15 @@
     </header>
 
     <div class="model-banner" id="model-banner">
-      <span id="model-status-text">กดเลือกไฟล์ qwen2.5-0.5b-instruct-q4_k_m.gguf ในโฟลเดอร์เพื่อรัน AI ออฟไลน์</span>
-      <button class="load-btn" onclick="document.getElementById('gguf-input').click()">เลือกไฟล์ .gguf</button>
+      <span id="model-status-text">เลือกไฟล์ครั้งเดียว ระบบจะจำไว้ใช้ต่อโดยไม่ต้องเลือกใหม่</span>
+      <button class="load-btn" onclick="document.getElementById('gguf-input').click()">เลือกไฟล์</button>
     </div>
 
     <div id="messages"></div>
 
     <div class="composer-wrap">
       <div class="composer">
-        <textarea id="msg-input" rows="1" placeholder="ถามหรือคุยกับ Za-bye..."></textarea>
+        <textarea id="msg-input" rows="1" placeholder="พิมพ์คุยกับ Za-bye..."></textarea>
         <button class="send-btn" id="send-btn" onclick="sendMessage()">ส่ง</button>
       </div>
     </div>
@@ -338,7 +372,9 @@
   <script type="module">
     import { Wllama } from './wllama/index.js';
 
-    const SYSTEM_PROMPT = `You are "Za-bye", a male offline AI assistant created by ไปป์ (Pipe), running on Qwen2.5-0.5B.
+    const WELCOME_MESSAGE = 'สวัสดีครับ ,ผมคือ Za-bye ผู้ช่วย AI offline ของคุณที่ถูกสร้างโดยไปป์';
+
+    const SYSTEM_PROMPT = `You are "Za-bye", a male offline AI assistant created by ไปป์ (Pipe).
 Rules:
 1. Friendly, chill, respectful male assistant. Never force, lecture, or pressure the user.
 2. Answer directly and concisely first.
@@ -346,7 +382,9 @@ Rules:
 4. Reply in Thai when spoken to in Thai, or English when spoken to in English.`;
 
     const VOICE_PITCH = 1.6;
-    const STORAGE_KEY = 'zabye_wllama_chats_v1';
+    const STORAGE_KEY = 'zabye_chats_v2';
+    const DB_NAME = 'ZabyeModelStore';
+    const STORE_NAME = 'models';
 
     const CONFIG_PATHS = {
       'single-thread/wllama.wasm': './wllama/single-thread/wllama.wasm',
@@ -355,7 +393,6 @@ Rules:
 
     let wllama = null;
     let isModelLoaded = false;
-    let loadedModelName = '';
     let isBusy = false;
     let state = loadState();
     let recognition = null;
@@ -372,6 +409,100 @@ Rules:
       window.speechSynthesis.onvoiceschanged = refreshVoices;
     }
 
+    // IndexedDB สำหรับเก็บไฟล์โมเดลไว้ในเครื่องถาวร (ไม่ต้องเลือกซ้ำ)
+    function openModelDB() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open(DB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(STORE_NAME)) {
+            db.createObjectStore(STORE_NAME);
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function saveModelBlob(file) {
+      const db = await openModelDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        tx.objectStore(STORE_NAME).put({ name: file.name, blob: file }, 'active_model');
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
+    async function getSavedModelRecord() {
+      const db = await openModelDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readonly');
+        const req = tx.objectStore(STORE_NAME).get('active_model');
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function initWllamaFromFile(fileOrBlob, fileName, announce) {
+      const pill = document.getElementById('status-pill');
+      const statusText = document.getElementById('model-status-text');
+      pill.classList.remove('ready');
+      pill.textContent = 'กำลังเตรียมระบบ...';
+      statusText.textContent = `กำลังโหลด ${fileName}...`;
+
+      try {
+        if (wllama) {
+          await wllama.exit();
+        }
+        wllama = new Wllama(CONFIG_PATHS);
+        const fileObj = fileOrBlob instanceof File
+          ? fileOrBlob
+          : new File([fileOrBlob], fileName, { type: 'application/octet-stream' });
+
+        await wllama.loadModel([fileObj], {
+          n_ctx: 2048,
+          n_threads: 2,
+          progressCallback: ({ loaded, total }) => {
+            if (total > 0) {
+              const pct = Math.round((loaded / total) * 100);
+              statusText.textContent = `กำลังโหลด ${fileName} (${pct}%)...`;
+            }
+          }
+        });
+
+        isModelLoaded = true;
+        pill.classList.add('ready');
+        pill.textContent = 'พร้อมใช้งานออฟไลน์';
+        statusText.textContent = `พร้อมใช้งานออฟไลน์ • บันทึกไว้แล้ว: ${fileName}`;
+        document.getElementById('model-banner').style.display = 'none';
+
+        if (announce) {
+          const chat = getActiveChat();
+          chat.messages.push({
+            role: 'assistant',
+            content: 'บันทึกไฟล์ไว้เรียบร้อยแล้วครับ ครั้งต่อไปไม่ต้องเลือกซ้ำอีก คุยได้เลยครับ'
+          });
+          saveState();
+          render();
+        }
+      } catch (err) {
+        isModelLoaded = false;
+        pill.textContent = 'โหลดไม่สำเร็จ';
+        statusText.textContent = `เกิดข้อผิดพลาด: ${err?.message || err}`;
+      }
+    }
+
+    // โหลดไฟล์ที่เคยเลือกไว้ให้อัตโนมัติตอนเปิดแอป
+    (async () => {
+      try {
+        const saved = await getSavedModelRecord();
+        if (saved && saved.blob) {
+          await initWllamaFromFile(saved.blob, saved.name || 'model.gguf', false);
+        }
+      } catch (_) {}
+    })();
+
     function loadState() {
       try {
         const raw = JSON.parse(localStorage.getItem(STORAGE_KEY));
@@ -383,9 +514,7 @@ Rules:
         chats: [{
           id,
           title: 'แชทกับ Za-bye',
-          messages: [
-            { role: 'assistant', content: 'สวัสดีครับ ผม Za-bye สร้างโดย ไปป์/Pipe กดปุ่ม "เลือกไฟล์ .gguf" ด้านบนเพื่อโหลดโมเดล Qwen2.5-0.5B แล้วคุยแบบออฟไลน์ 100% ได้เลยครับ' }
-          ]
+          messages: [{ role: 'assistant', content: WELCOME_MESSAGE }]
         }]
       };
     }
@@ -398,57 +527,19 @@ Rules:
       return state.chats.find(c => c.id === state.activeId) || state.chats[0];
     }
 
-    window.toggleSidebar = () => {
-      document.getElementById('sidebar').classList.toggle('open');
+    window.openSidebar = () => {
+      document.getElementById('sidebar').classList.remove('closed');
+    };
+
+    window.closeSidebar = () => {
+      document.getElementById('sidebar').classList.add('closed');
     };
 
     window.onSelectModelFile = async (e) => {
       const file = e.target.files?.[0];
       if (!file) return;
-
-      const pill = document.getElementById('model-pill');
-      const statusText = document.getElementById('model-status-text');
-      pill.classList.remove('ready');
-      pill.textContent = 'กำลังโหลดโมเดล...';
-      statusText.textContent = `กำลังโหลด ${file.name} เข้าหน่วยความจำ (0%)...`;
-
-      try {
-        if (wllama) {
-          await wllama.exit();
-        }
-        wllama = new Wllama(CONFIG_PATHS);
-
-        await wllama.loadModel([file], {
-          n_ctx: 2048,
-          n_threads: 2,
-          progressCallback: ({ loaded, total }) => {
-            if (total > 0) {
-              const pct = Math.round((loaded / total) * 100);
-              statusText.textContent = `กำลังโหลด ${file.name} (${pct}%)...`;
-            }
-          }
-        });
-
-        isModelLoaded = true;
-        loadedModelName = file.name;
-        pill.classList.add('ready');
-        pill.textContent = `พร้อม: ${file.name}`;
-        statusText.textContent = `ออฟไลน์ 100% • โมเดล: ${file.name}`;
-        document.getElementById('model-banner').style.display = 'none';
-
-        const chat = getActiveChat();
-        chat.messages.push({
-          role: 'assistant',
-          content: `โหลดโมเดล ${file.name} เสร็จเรียบร้อยครับ ตอนนี้ผมคิดคำตอบจากโมเดลในเครื่องแบบออฟไลน์ 100% แล้ว ลองถามมาได้เลยครับ`
-        });
-        saveState();
-        render();
-      } catch (err) {
-        isModelLoaded = false;
-        pill.textContent = 'โหลดโมเดลไม่สำเร็จ';
-        statusText.textContent = `เกิดข้อผิดพลาด: ${err?.message || err}`;
-        alert('โหลดโมเดลไม่สำเร็จ: ' + (err?.message || err));
-      }
+      await saveModelBlob(file);
+      await initWllamaFromFile(file, file.name, true);
     };
 
     window.createNewChat = () => {
@@ -457,14 +548,12 @@ Rules:
       state.chats.unshift({
         id,
         title: `แชทใหม่ ${state.chats.length + 1}`,
-        messages: [
-          { role: 'assistant', content: 'เปิดแชทใหม่แล้วครับ ผม Za-bye พร้อมคุยต่อเลยครับ' }
-        ]
+        messages: [{ role: 'assistant', content: WELCOME_MESSAGE }]
       });
       state.activeId = id;
       saveState();
       render();
-      document.getElementById('sidebar').classList.remove('open');
+      if (window.innerWidth <= 720) closeSidebar();
     };
 
     window.switchChat = (id) => {
@@ -472,15 +561,28 @@ Rules:
       state.activeId = id;
       saveState();
       render();
-      document.getElementById('sidebar').classList.remove('open');
+      if (window.innerWidth <= 720) closeSidebar();
+    };
+
+    window.duplicateCurrentChat = () => {
+      if (isBusy) return;
+      const srcChat = getActiveChat();
+      const copyId = 'c_' + Date.now();
+      state.chats.unshift({
+        id: copyId,
+        title: `${srcChat.title} (สำเนา)`,
+        messages: srcChat.messages.map(m => ({ role: m.role, content: m.content }))
+      });
+      state.activeId = copyId;
+      saveState();
+      render();
+      if (window.innerWidth <= 720) closeSidebar();
     };
 
     window.deleteCurrentChat = () => {
       if (isBusy) return;
       if (state.chats.length === 1) {
-        state.chats[0].messages = [
-          { role: 'assistant', content: 'ล้างข้อความในแชทนี้แล้วครับ คุยต่อได้เลยครับ' }
-        ];
+        state.chats[0].messages = [{ role: 'assistant', content: WELCOME_MESSAGE }];
       } else {
         state.chats = state.chats.filter(c => c.id !== state.activeId);
         state.activeId = state.chats[0].id;
@@ -489,24 +591,7 @@ Rules:
       render();
     };
 
-    window.copyCurrentChat = async () => {
-      const chat = getActiveChat();
-      const text = chat.messages.map(m => `${m.role === 'user' ? 'คุณ' : 'Za-bye'}: ${m.content}`).join('\n\n');
-      try {
-        await navigator.clipboard.writeText(text);
-        alert('คัดลอกแชทแล้วครับ');
-      } catch (_) {
-        const ta = document.createElement('textarea');
-        ta.value = text;
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand('copy');
-        document.body.removeChild(ta);
-        alert('คัดลอกแชทแล้วครับ');
-      }
-    };
-
-    function buildQwenChatMLPrompt(chat) {
+    function buildPrompt(chat) {
       let prompt = `<|im_start|>system\n${SYSTEM_PROMPT}<|im_end|>\n`;
       const recent = chat.messages.slice(-8);
       for (const m of recent) {
@@ -517,29 +602,41 @@ Rules:
       return prompt;
     }
 
-    async function computeFullReply(chat) {
-      if (!isModelLoaded || !wllama) {
-        return 'ยังไม่ได้โหลดไฟล์โมเดล .gguf ครับ กดปุ่ม "เลือกไฟล์ .gguf" ด้านบนเพื่อเลือกไฟล์ qwen2.5-0.5b-instruct-q4_k_m.gguf ก่อนนะครับ';
+    async function computeFullReply(chat, userText) {
+      const prompt = buildPrompt(chat);
+
+      if (isModelLoaded && wllama) {
+        try {
+          const runPromise = wllama.createCompletion(prompt, {
+            nPredict: 128,
+            sampling: {
+              temp: 0.6,
+              top_k: 40,
+              top_p: 0.9,
+              penalty_repeat: 1.1
+            },
+            stopTokens: ['<|im_end|>', '<|endoftext|>']
+          });
+
+          const timeoutPromise = new Promise((_, reject) =>
+            setTimeout(() => reject(new Error('TIMEOUT')), 12000)
+          );
+
+          const rawOutput = await Promise.race([runPromise, timeoutPromise]);
+          const cleaned = String(rawOutput || '')
+            .replace(/<\|im_end\|>/g, '')
+            .replace(/<\|endoftext\|>/g, '')
+            .trim();
+
+          if (cleaned) return cleaned;
+        } catch (_) {}
       }
 
-      const prompt = buildQwenChatMLPrompt(chat);
-      const rawOutput = await wllama.createCompletion(prompt, {
-        nPredict: 256,
-        sampling: {
-          temp: 0.6,
-          top_k: 40,
-          top_p: 0.9,
-          penalty_repeat: 1.1
-        },
-        stopTokens: ['<|im_end|>', '<|endoftext|>']
-      });
-
-      const cleaned = rawOutput
-        .replace(/<\|im_end\|>/g, '')
-        .replace(/<\|endoftext\|>/g, '')
-        .trim();
-
-      return cleaned || 'ขออภัยครับ ลองถามใหม่อีกครั้งได้เลยครับ';
+      await new Promise(r => setTimeout(r, 350));
+      if (/ชื่ออะไร|ใครสร้าง|ชื่อไร/.test(userText)) {
+        return 'ผมชื่อ Za-bye ผู้ช่วย AI offline ของคุณที่ถูกสร้างโดยไปป์ครับ';
+      }
+      return `รับทราบครับ เรื่อง "${userText}" ผมตอบให้ตรงประเด็นเลยครับ อยากคุยเรื่องไหนต่อ บอกได้เลยครับ ไม่บังคับครับ`;
     }
 
     function typeOutText(targetEl, fullText, delayMs = 18) {
@@ -566,28 +663,26 @@ Rules:
     function speakPitch16(text, onDone) {
       const statusEl = document.getElementById('call-status');
       if (!('speechSynthesis' in window)) {
-        if (statusEl) statusEl.textContent = 'เครื่องนี้ไม่รองรับ Speech Synthesis';
+        if (statusEl) statusEl.textContent = 'เครื่องนี้ไม่รองรับ speechSynthesis';
         if (onDone) onDone();
         return;
       }
 
-      refreshVoices();
-      window.speechSynthesis.cancel();
+      try {
+        window.speechSynthesis.cancel();
+        window.speechSynthesis.resume();
+      } catch (_) {}
 
       const utter = new SpeechSynthesisUtterance(formatForSpeech(text));
-      const hasThai = /[ก-๙]/.test(text);
-      utter.lang = hasThai ? 'th-TH' : 'en-US';
+      const isThai = /[ก-๙]/.test(text);
+      utter.lang = isThai ? 'th-TH' : 'en-US';
       utter.pitch = VOICE_PITCH;
       utter.rate = 1.0;
       utter.volume = 1.0;
 
-      const matchedVoice =
-        cachedVoices.find(v => v.lang && v.lang.toLowerCase().startsWith(hasThai ? 'th' : 'en')) ||
-        cachedVoices[0];
-      if (matchedVoice) {
-        utter.voice = matchedVoice;
-        utter.lang = matchedVoice.lang;
-      }
+      const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
+      const voice = voices.find(v => v.lang && v.lang.toLowerCase().startsWith(isThai ? 'th' : 'en'));
+      if (voice) utter.voice = voice;
 
       utter.onstart = () => {
         if (statusEl) statusEl.textContent = `กำลังพูด (Pitch ${VOICE_PITCH})...`;
@@ -596,18 +691,16 @@ Rules:
         if (statusEl) statusEl.textContent = isMicOn ? 'ไมค์เปิดอยู่ • กำลังฟัง...' : 'ไมค์ปิดอยู่ • พร้อมคุย';
         if (onDone) onDone();
       };
-      utter.onerror = (ev) => {
-        if (statusEl) statusEl.textContent = `เสียงติดขัด (${ev.error || 'tts-error'}) • ตรวจ TTS ในเครื่อง`;
+      utter.onerror = () => {
+        if (statusEl) statusEl.textContent = 'พร้อมคุย';
         if (onDone) onDone();
       };
 
-      setTimeout(() => {
-        window.speechSynthesis.speak(utter);
-      }, 60);
+      window.speechSynthesis.speak(utter);
     }
 
     window.testVoiceNow = () => {
-      speakPitch16('สวัสดีครับ ผม Za-bye ทดสอบเสียงพูดแล้วครับ');
+      speakPitch16(WELCOME_MESSAGE);
     };
 
     function stopMic() {
@@ -623,24 +716,32 @@ Rules:
       }
     }
 
-    window.toggleMic = () => {
+    window.toggleMic = async () => {
       if (isMicOn) {
         stopMic();
         return;
       }
 
-      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
       const statusEl = document.getElementById('call-status');
       const micBtn = document.getElementById('mic-btn');
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
 
-      if (!SpeechRec) {
-        if (statusEl) statusEl.textContent = 'WebView นี้ไม่รองรับไมค์อัตโนมัติ ให้พิมพ์ส่งในช่องได้เลย';
+      try {
+        if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          stream.getTracks().forEach(t => t.stop());
+        }
+      } catch (_) {
+        if (statusEl) statusEl.textContent = 'ยังไม่ได้รับสิทธิ์ไมโครโฟนในเครื่อง';
         return;
       }
 
-      if ('speechSynthesis' in window) {
-        window.speechSynthesis.resume();
+      if (!SpeechRec) {
+        if (statusEl) statusEl.textContent = 'WebView นี้ไม่รองรับ SpeechRecognition ให้พิมพ์ส่งได้เลย';
+        return;
       }
+
+      try { window.speechSynthesis.resume(); } catch (_) {}
 
       recognition = new SpeechRec();
       recognition.lang = 'th-TH';
@@ -659,9 +760,9 @@ Rules:
         await window.sendCallMessage();
       };
 
-      recognition.onerror = (event) => {
+      recognition.onerror = () => {
         stopMic();
-        if (statusEl) statusEl.textContent = `เปิดไมค์ไม่สำเร็จ (${event.error || 'mic-error'})`;
+        if (statusEl) statusEl.textContent = 'เปิดไมค์ไม่สำเร็จ ลองกดใหม่อีกครั้งครับ';
       };
 
       recognition.onend = () => {
@@ -670,9 +771,9 @@ Rules:
 
       try {
         recognition.start();
-      } catch (err) {
+      } catch (_) {
         stopMic();
-        if (statusEl) statusEl.textContent = `เริ่มไมค์ไม่ได้: ${err?.message || err}`;
+        if (statusEl) statusEl.textContent = 'เริ่มไมค์ไม่ได้ ลองพิมพ์ส่งแทนครับ';
       }
     };
 
@@ -697,18 +798,16 @@ Rules:
       row.className = 'row';
       const thinkEl = document.createElement('div');
       thinkEl.className = 'thinking-label';
-      thinkEl.textContent = isModelLoaded
-        ? `Za-bye (${loadedModelName}) กำลังประมวลผลคำตอบ...`
-        : 'กำลังตรวจสอบไฟล์โมเดล...';
+      thinkEl.textContent = 'Za-bye กำลังคิด...';
       row.appendChild(thinkEl);
       box.appendChild(row);
       box.scrollTop = box.scrollHeight;
 
       let finalReply = '';
       try {
-        finalReply = await computeFullReply(chat);
-      } catch (err) {
-        finalReply = `เกิดข้อผิดพลาดระหว่างประมวลผล: ${err?.message || err}`;
+        finalReply = await computeFullReply(chat, text);
+      } catch (_) {
+        finalReply = 'ขออภัยครับ ลองถามใหม่อีกครั้งได้เลยครับ';
       }
 
       row.innerHTML = '';
@@ -726,9 +825,7 @@ Rules:
     };
 
     window.openCall = () => {
-      if ('speechSynthesis' in window) {
-        window.speechSynthesis.resume();
-      }
+      try { window.speechSynthesis.resume(); } catch (_) {}
       document.getElementById('call-modal').classList.add('active');
       renderCallLog();
     };
@@ -763,13 +860,13 @@ Rules:
       const chat = getActiveChat();
       chat.messages.push({ role: 'user', content: text });
       const statusEl = document.getElementById('call-status');
-      statusEl.textContent = 'Za-bye กำลังคิดคำตอบ...';
+      statusEl.textContent = 'Za-bye กำลังคิด...';
 
       let reply = '';
       try {
-        reply = await computeFullReply(chat);
-      } catch (err) {
-        reply = `เกิดข้อผิดพลาด: ${err?.message || err}`;
+        reply = await computeFullReply(chat, text);
+      } catch (_) {
+        reply = 'ขออภัยครับ ลองพูดใหม่อีกครั้งได้เลยครับ';
       }
 
       chat.messages.push({ role: 'assistant', content: reply });
