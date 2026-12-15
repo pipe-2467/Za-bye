@@ -1,4 +1,4 @@
-name: Build Za-bye Offline APK (wllama)
+name: Build Za-bye Offline APK
 
 on:
   workflow_dispatch:
@@ -69,6 +69,20 @@ jobs:
               resized.save(os.path.join(out_dir, "ic_launcher.png"), "PNG")
               resized.save(os.path.join(out_dir, "ic_launcher_round.png"), "PNG")
               resized.save(os.path.join(out_dir, "ic_launcher_foreground.png"), "PNG")
+          '
+
+      - name: Add Microphone Permission to AndroidManifest
+        run: |
+          python3 -c '
+          path = "android/app/src/main/AndroidManifest.xml"
+          with open(path, "r", encoding="utf-8") as f:
+              content = f.read()
+          perm = "<uses-permission android:name=\"android.permission.RECORD_AUDIO\" />"
+          if perm not in content:
+              content = content.replace("<manifest ", "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\" ", 1) if "xmlns:android=" not in content else content
+              content = content.replace("<application", perm + "\n    <application", 1)
+              with open(path, "w", encoding="utf-8") as f:
+                  f.write(content)
           '
 
       - name: Sync & Build Debug APK
