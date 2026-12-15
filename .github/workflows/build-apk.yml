@@ -77,12 +77,49 @@ jobs:
           path = "android/app/src/main/AndroidManifest.xml"
           with open(path, "r", encoding="utf-8") as f:
               content = f.read()
-          perm = "<uses-permission android:name=\"android.permission.RECORD_AUDIO\" />"
-          if perm not in content:
-              content = content.replace("<manifest ", "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\" ", 1) if "xmlns:android=" not in content else content
-              content = content.replace("<application", perm + "\n    <application", 1)
-              with open(path, "w", encoding="utf-8") as f:
-                  f.write(content)
+          perms = [
+              "<uses-permission android:name=\"android.permission.RECORD_AUDIO\" />",
+              "<uses-permission android:name=\"android.permission.MODIFY_AUDIO_SETTINGS\" />"
+          ]
+          for p in perms:
+              if p not in content:
+                  content = content.replace("<application", p + "\n    <application", 1)
+          with open(path, "w", encoding="utf-8") as f:
+              f.write(content)
+          '
+
+      - name: Configure MainActivity WebChromeClient Permissions
+        run: |
+          python3 -c '
+          import glob
+
+          files = glob.glob("android/app/src/main/**/MainActivity.java", recursive=True)
+          if files:
+              p = files[0]
+              with open(p, "r", encoding="utf-8") as f:
+                  src = f.read()
+              if "onPermissionRequest" not in src:
+                  hook = """
+  @Override
+  public void onCreate(android.os.Bundle savedInstanceState) {
+    super.onCreate(savedInstanceState);
+    if (getBridge() != null && getBridge().getWebView() != null) {
+      android.webkit.WebView wv = getBridge().getWebView();
+      wv.getSettings().setMediaPlaybackRequiresUserGesture(false);
+      wv.setWebChromeClient(new android.webkit.WebChromeClient() {
+        @Override
+        public void onPermissionRequest(final android.webkit.PermissionRequest request) {
+          runOnUiThread(() -> request.grant(request.getResources()));
+        }
+      });
+    }
+  }
+"""
+                  idx = src.rfind("}")
+                  if idx != -1:
+                      src = src[:idx] + hook + "}\n"
+                      with open(p, "w", encoding="utf-8") as f:
+                          f.write(src)
           '
 
       - name: Sync & Build Debug APK
