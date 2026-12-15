@@ -42,14 +42,13 @@ jobs:
           npx cap init "Za-bye" "com.pipe.zabye" --web-dir www
           npx cap add android
 
-      - name: Apply 6767.png Icon, Manifest & MainActivity Fixes
+      - name: Apply 6767.png Icon, Manifest & MainActivity File/Media Fixes
         run: |
           cat << 'EOF' > apply_fixes.py
           import glob
           import os
           from PIL import Image
 
-          # 1. Apply 6767.png as Android App Icon
           src_icon = "6767.png"
           if not os.path.exists(src_icon):
               raise FileNotFoundError("6767.png not found in repository root")
@@ -71,7 +70,6 @@ jobs:
               resized.save(os.path.join(out_dir, "ic_launcher_round.png"), "PNG")
               resized.save(os.path.join(out_dir, "ic_launcher_foreground.png"), "PNG")
 
-          # 2. Add Microphone Permission to AndroidManifest.xml
           manifest_path = "android/app/src/main/AndroidManifest.xml"
           if os.path.exists(manifest_path):
               with open(manifest_path, "r", encoding="utf-8") as f:
@@ -79,6 +77,7 @@ jobs:
               perms = [
                   '<uses-permission android:name="android.permission.RECORD_AUDIO" />',
                   '<uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />',
+                  '<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />',
               ]
               for p in perms:
                   if p not in manifest:
@@ -86,14 +85,31 @@ jobs:
               with open(manifest_path, "w", encoding="utf-8") as f:
                   f.write(manifest)
 
-          # 3. Configure MainActivity.java WebChromeClient Permissions
           java_files = glob.glob("android/app/src/main/**/MainActivity.java", recursive=True)
           if java_files:
               main_path = java_files[0]
               with open(main_path, "r", encoding="utf-8") as f:
                   code = f.read()
-              if "onPermissionRequest" not in code:
+              if "onShowFileChooser" not in code:
                   hook = """
+            private android.webkit.ValueCallback<android.net.Uri[]> filePathCallback;
+            private final androidx.activity.result.ActivityResultLauncher<android.content.Intent> fileChooserLauncher =
+              registerForActivityResult(
+                new androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
+                result -> {
+                  if (filePathCallback == null) return;
+                  android.net.Uri[] results = null;
+                  if (result.getResultCode() == android.app.Activity.RESULT_OK && result.getData() != null) {
+                    String dataString = result.getData().getDataString();
+                    if (dataString != null) {
+                      results = new android.net.Uri[]{ android.net.Uri.parse(dataString) };
+                    }
+                  }
+                  filePathCallback.onReceiveValue(results);
+                  filePathCallback = null;
+                }
+              );
+
             @Override
             public void onCreate(android.os.Bundle savedInstanceState) {
               super.onCreate(savedInstanceState);
@@ -104,6 +120,23 @@ jobs:
                   @Override
                   public void onPermissionRequest(final android.webkit.PermissionRequest request) {
                     runOnUiThread(() -> request.grant(request.getResources()));
+                  }
+
+                  @Override
+                  public boolean onShowFileChooser(
+                    android.webkit.WebView webView,
+                    android.webkit.ValueCallback<android.net.Uri[]> callback,
+                    android.webkit.WebChromeClient.FileChooserParams fileChooserParams
+                  ) {
+                    if (filePathCallback != null) {
+                      filePathCallback.onReceiveValue(null);
+                    }
+                    filePathCallback = callback;
+                    android.content.Intent intent = new android.content.Intent(android.content.Intent.ACTION_GET_CONTENT);
+                    intent.addCategory(android.content.Intent.CATEGORY_OPENABLE);
+                    intent.setType("*/*");
+                    fileChooserLauncher.launch(android.content.Intent.createChooser(intent, "เลือกไฟล์โมเดล"));
+                    return true;
                   }
                 });
               }
