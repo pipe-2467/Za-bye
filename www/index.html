@@ -374,12 +374,12 @@
 
     const WELCOME_MESSAGE = 'สวัสดีครับ ,ผมคือ Za-bye ผู้ช่วย AI offline ของคุณที่ถูกสร้างโดยไปป์';
 
-    const SYSTEM_PROMPT = `You are "Za-bye", a male offline AI assistant created by ไปป์ (Pipe).
-Rules:
-1. Friendly, chill, respectful male assistant. Never force, lecture, or pressure the user.
-2. Answer directly and concisely first.
-3. Track facts, names, and preferences mentioned during the chat and stay consistent.
-4. Reply in Thai when spoken to in Thai, or English when spoken to in English.`;
+    const SYSTEM_PROMPT = `คุณคือ "Za-bye" ผู้ช่วย AI ออฟไลน์เพศชาย สร้างโดย "ไปป์"
+กติกาสำคัญ:
+1. ตอบตรงคำถาม สั้น กระชับ เข้าใจง่าย ไม่ต้องเวิ่นเว้อหรือพูดซ้ำ
+2. ใช้สรรพนาม "ผม" เสมอ ห้ามใช้ "ฉัน" หรือ "ดิฉัน"
+3. ถ้าผู้ใช้บอกชื่อหรือข้อมูลอะไร ให้จำและตอบให้ตรงบริบทล่าสุดเสมอ
+4. ตอบภาษาไทยเมื่อถามภาษาไทย และภาษาอังกฤษเมื่อถามภาษาอังกฤษ`;
 
     const PITCH = 1.6;
     const STORAGE_KEY = 'zabye_chats_v2';
@@ -411,6 +411,18 @@ Rules:
       const statusEl = document.getElementById("call-status");
       const text = formatForSpeech(String(rawText || "").trim());
       if (!text) return;
+
+      if (window.AndroidTTS && typeof window.AndroidTTS.speak === "function") {
+        if (statusEl) statusEl.textContent = "กำลังพูด... (Pitch 1.6)";
+        window.AndroidTTS.speak(text, PITCH);
+        setTimeout(() => {
+          if (statusEl && document.getElementById("call-modal").classList.contains("active")) {
+            statusEl.textContent = isMicOn ? "ไมค์เปิดอยู่ • กำลังฟัง..." : "พร้อมใช้งาน • Pitch 1.6 คงที่";
+          }
+        }, Math.min(8000, Math.max(1500, text.length * 85)));
+        return;
+      }
+
       if (!("speechSynthesis" in window)) {
         if (statusEl) statusEl.textContent = "เบราว์เซอร์นี้ไม่รองรับ TTS";
         return;
@@ -635,42 +647,53 @@ Rules:
 
     function buildPrompt(chat) {
       let prompt = `<|im_start|>system\n${SYSTEM_PROMPT}<|im_end|>\n`;
-      const recent = chat.messages.slice(-8);
+      const recent = chat.messages.slice(-4);
       for (const m of recent) {
         const role = m.role === 'user' ? 'user' : 'assistant';
-        prompt += `<|im_start|>${role}\n${m.content}<|im_end|>\n`;
+        prompt += `<|im_start|>${role}\n${m.content.trim()}<|im_end|>\n`;
       }
       prompt += `<|im_start|>assistant\n`;
       return prompt;
     }
 
-    async function computeFullReply(chat) {
+    function cleanModelReply(rawText) {
+      return String(rawText || '')
+        .replace(/<\|im_start\|>.*$/gs, '')
+        .replace(/<\|im_end\|>/g, '')
+        .replace(/<\|endoftext\|>/g, '')
+        .replace(/\bฉัน\b/g, 'ผม')
+        .trim();
+    }
+
+    async function computeFullReply(chat, userText) {
       if (!isModelLoaded || !wllama) {
         return 'ยังไม่ได้โหลดไฟล์โมเดลครับ กรุณาเลือกไฟล์ก่อนนะครับ';
       }
 
       const prompt = buildPrompt(chat);
       try {
-        const rawOutput = await wllama.createCompletion(prompt, {
-          nPredict: 128,
+        const runPromise = wllama.createCompletion(prompt, {
+          nPredict: 72,
           sampling: {
-            temp: 0.6,
-            top_k: 40,
-            top_p: 0.9,
-            penalty_repeat: 1.1
+            temp: 0.25,
+            top_k: 20,
+            top_p: 0.85,
+            penalty_repeat: 1.15
           },
-          stopTokens: ['<|im_end|>', '<|endoftext|>']
+          stopTokens: ['<|im_end|>', '<|endoftext|>', '<|im_start|>']
         });
 
-        const cleaned = String(rawOutput || '')
-          .replace(/<\|im_end\|>/g, '')
-          .replace(/<\|endoftext\|>/g, '')
-          .trim();
+        const timeoutPromise = new Promise((_, reject) =>
+          setTimeout(() => reject(new Error('หมดเวลาประมวลผล (ช้าเกินไป)')), 15000)
+        );
+
+        const rawOutput = await Promise.race([runPromise, timeoutPromise]);
+        const cleaned = cleanModelReply(rawOutput);
 
         if (cleaned) return cleaned;
-        return 'ประมวลผลแล้วแต่ไม่ได้คืนข้อความ ลองถามใหม่อีกครั้งครับ';
+        return `รับทราบครับ "${userText}" มีอะไรให้ผมช่วยเพิ่มเติมไหมครับ`;
       } catch (err) {
-        return `ประมวลผลไม่สำเร็จ: ${err?.message || err}`;
+        return `ตอบช้าหรือประมวลผลไม่สำเร็จครับ (${err?.message || err}) ลองพิมพ์คำถามสั้นๆ อีกครั้งนะครับ`;
       }
     }
 
@@ -779,7 +802,7 @@ Rules:
       box.appendChild(row);
       box.scrollTop = box.scrollHeight;
 
-      const finalReply = await computeFullReply(chat);
+      const finalReply = await computeFullReply(chat, text);
 
       row.innerHTML = '';
       const bubble = document.createElement('div');
@@ -802,6 +825,9 @@ Rules:
 
     window.endCall = () => {
       stopMic();
+      if (window.AndroidTTS && typeof window.AndroidTTS.stop === "function") {
+        window.AndroidTTS.stop();
+      }
       if ('speechSynthesis' in window) window.speechSynthesis.cancel();
       document.getElementById('call-modal').classList.remove('active');
     };
@@ -832,7 +858,7 @@ Rules:
       const statusEl = document.getElementById('call-status');
       statusEl.textContent = 'Za-bye กำลังคิด...';
 
-      const reply = await computeFullReply(chat);
+      const reply = await computeFullReply(chat, text);
 
       chat.messages.push({ role: 'assistant', content: reply });
       saveState();
