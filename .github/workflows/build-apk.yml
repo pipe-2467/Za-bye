@@ -42,7 +42,7 @@ jobs:
           npx cap init "Za-bye" "com.pipe.zabye" --web-dir www
           npx cap add android
 
-      - name: Apply 6767.png Icon, Manifest & MainActivity File/Media Fixes
+      - name: Apply 6767.png Icon, Manifest & MainActivity Native TTS/File Fixes
         run: |
           cat << 'EOF' > apply_fixes.py
           import glob
@@ -90,9 +90,12 @@ jobs:
               main_path = java_files[0]
               with open(main_path, "r", encoding="utf-8") as f:
                   code = f.read()
-              if "onShowFileChooser" not in code:
+              if "AndroidTTS" not in code:
                   hook = """
+            private android.speech.tts.TextToSpeech nativeTts;
+            private boolean nativeTtsReady = false;
             private android.webkit.ValueCallback<android.net.Uri[]> filePathCallback;
+
             private final androidx.activity.result.ActivityResultLauncher<android.content.Intent> fileChooserLauncher =
               registerForActivityResult(
                 new androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
@@ -110,12 +113,44 @@ jobs:
                 }
               );
 
+            public class NativeTtsBridge {
+              @android.webkit.JavascriptInterface
+              public void speak(String text, float pitch) {
+                if (text == null || text.trim().isEmpty()) return;
+                String formatted = text.trim().replaceAll("\\\\s+", ",").replaceAll(",+", ",");
+                runOnUiThread(() -> {
+                  if (nativeTts != null && nativeTtsReady) {
+                    java.util.Locale loc = formatted.matches(".*[ก-๙].*")
+                      ? new java.util.Locale("th", "TH")
+                      : java.util.Locale.US;
+                    nativeTts.setLanguage(loc);
+                    nativeTts.setPitch(pitch > 0 ? pitch : 1.6f);
+                    nativeTts.setSpeechRate(1.0f);
+                    nativeTts.speak(formatted, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "zabye_utt");
+                  }
+                });
+              }
+
+              @android.webkit.JavascriptInterface
+              public void stop() {
+                runOnUiThread(() -> {
+                  if (nativeTts != null) {
+                    nativeTts.stop();
+                  }
+                });
+              }
+            }
+
             @Override
             public void onCreate(android.os.Bundle savedInstanceState) {
               super.onCreate(savedInstanceState);
+              nativeTts = new android.speech.tts.TextToSpeech(this, status -> {
+                nativeTtsReady = (status == android.speech.tts.TextToSpeech.SUCCESS);
+              });
               if (getBridge() != null && getBridge().getWebView() != null) {
                 android.webkit.WebView wv = getBridge().getWebView();
                 wv.getSettings().setMediaPlaybackRequiresUserGesture(false);
+                wv.addJavascriptInterface(new NativeTtsBridge(), "AndroidTTS");
                 wv.setWebChromeClient(new android.webkit.WebChromeClient() {
                   @Override
                   public void onPermissionRequest(final android.webkit.PermissionRequest request) {
@@ -140,6 +175,15 @@ jobs:
                   }
                 });
               }
+            }
+
+            @Override
+            public void onDestroy() {
+              if (nativeTts != null) {
+                nativeTts.stop();
+                nativeTts.shutdown();
+              }
+              super.onDestroy();
             }
           """
                   idx = code.rfind("}")
