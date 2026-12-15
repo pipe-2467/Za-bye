@@ -317,8 +317,8 @@
     </div>
     <div class="chat-list" id="chat-list"></div>
     <div class="side-footer">
-      <button class="load-btn" onclick="document.getElementById('gguf-input').click()">เลือกไฟล์ (บันทึกถาวร)</button>
-      <input type="file" id="gguf-input" accept=".gguf,.bin" style="display:none" onchange="onSelectModelFile(event)" />
+      <button class="load-btn" onclick="triggerFilePicker()">เลือกไฟล์ (บันทึกถาวร)</button>
+      <input type="file" id="gguf-input" accept="*/*" style="display:none" onchange="onSelectModelFile(event)" />
       <button onclick="duplicateCurrentChat()">ทำซ้ำแชท</button>
       <button class="danger" onclick="deleteCurrentChat()">ลบแชท</button>
     </div>
@@ -338,7 +338,7 @@
 
     <div class="model-banner" id="model-banner">
       <span id="model-status-text">เลือกไฟล์ครั้งเดียว ระบบจะจำไว้ใช้ต่อโดยไม่ต้องเลือกใหม่</span>
-      <button class="load-btn" onclick="document.getElementById('gguf-input').click()">เลือกไฟล์</button>
+      <button class="load-btn" onclick="triggerFilePicker()">เลือกไฟล์</button>
     </div>
 
     <div id="messages"></div>
@@ -355,7 +355,7 @@
     <div class="call-center">
       <div class="call-circle" id="call-circle">🎙️</div>
       <h3>กำลังโทรคุยกับ Za-bye</h3>
-      <p id="call-status" style="color:#6ee7b7;font-size:0.85rem;margin-top:4px;">Pitch 1.6 • ไมค์ปิดอยู่</p>
+      <p id="call-status" style="color:#6ee7b7;font-size:0.85rem;margin-top:4px;">พร้อมใช้งาน • Pitch 1.6 คงที่</p>
     </div>
     <div class="call-log" id="call-log"></div>
     <div class="call-bottom">
@@ -381,7 +381,7 @@ Rules:
 3. Track facts, names, and preferences mentioned during the chat and stay consistent.
 4. Reply in Thai when spoken to in Thai, or English when spoken to in English.`;
 
-    const VOICE_PITCH = 1.6;
+    const PITCH = 1.6;
     const STORAGE_KEY = 'zabye_chats_v2';
     const DB_NAME = 'ZabyeModelStore';
     const STORE_NAME = 'models';
@@ -397,17 +397,55 @@ Rules:
     let state = loadState();
     let recognition = null;
     let isMicOn = false;
-    let cachedVoices = [];
 
-    function refreshVoices() {
-      if ('speechSynthesis' in window) {
-        cachedVoices = window.speechSynthesis.getVoices() || [];
+    function pickThaiOrDefaultVoice() {
+      const voices = window.speechSynthesis ? window.speechSynthesis.getVoices() : [];
+      return voices.find((v) => v.lang && v.lang.toLowerCase().startsWith("th")) || voices[0] || null;
+    }
+
+    function formatForSpeech(text) {
+      return text.replace(/\s+/g, ',').replace(/,+/g, ',').trim();
+    }
+
+    function speakPitch16(rawText) {
+      const statusEl = document.getElementById("call-status");
+      const text = formatForSpeech(String(rawText || "").trim());
+      if (!text) return;
+      if (!("speechSynthesis" in window)) {
+        if (statusEl) statusEl.textContent = "เบราว์เซอร์นี้ไม่รองรับ TTS";
+        return;
       }
+
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      const voice = pickThaiOrDefaultVoice();
+      if (voice) utter.voice = voice;
+      utter.pitch = PITCH;
+      utter.rate = 1.0;
+
+      utter.onstart = () => {
+        if (statusEl) statusEl.textContent = "กำลังพูด... (Pitch 1.6)";
+      };
+      utter.onend = () => {
+        if (statusEl) statusEl.textContent = isMicOn ? "ไมค์เปิดอยู่ • กำลังฟัง..." : "พร้อมใช้งาน • Pitch 1.6 คงที่";
+      };
+      utter.onerror = () => {
+        if (statusEl) statusEl.textContent = "เกิดข้อผิดพลาดในการพูด";
+      };
+
+      window.speechSynthesis.speak(utter);
     }
-    refreshVoices();
-    if ('speechSynthesis' in window && 'onvoiceschanged' in window.speechSynthesis) {
-      window.speechSynthesis.onvoiceschanged = refreshVoices;
-    }
+
+    window.testVoiceNow = () => {
+      speakPitch16("สวัสดีครับ ทดสอบเสียง Pitch 1.6");
+    };
+
+    window.triggerFilePicker = () => {
+      const input = document.getElementById("gguf-input");
+      if (!input) return;
+      input.value = "";
+      input.click();
+    };
 
     function openModelDB() {
       return new Promise((resolve, reject) => {
@@ -653,54 +691,6 @@ Rules:
       });
     }
 
-    function formatForSpeech(text) {
-      return text.replace(/\s+/g, ',').replace(/,+/g, ',').trim();
-    }
-
-    function speakPitch16(text, onDone) {
-      const statusEl = document.getElementById('call-status');
-      const synth = window.speechSynthesis;
-      if (!synth || typeof SpeechSynthesisUtterance === 'undefined') {
-        if (statusEl) statusEl.textContent = 'WebView นี้ปิด speechSynthesis อยู่';
-        if (onDone) onDone();
-        return;
-      }
-
-      try {
-        synth.cancel();
-        if (typeof synth.resume === 'function') synth.resume();
-      } catch (_) {}
-
-      const utter = new SpeechSynthesisUtterance(formatForSpeech(text));
-      const isThai = /[ก-๙]/.test(text);
-      utter.lang = isThai ? 'th-TH' : 'en-US';
-      utter.pitch = VOICE_PITCH;
-      utter.rate = 1.0;
-      utter.volume = 1.0;
-
-      const voices = typeof synth.getVoices === 'function' ? synth.getVoices() : [];
-      const voice = voices.find(v => v.lang && v.lang.toLowerCase().startsWith(isThai ? 'th' : 'en'));
-      if (voice) utter.voice = voice;
-
-      utter.onstart = () => {
-        if (statusEl) statusEl.textContent = `กำลังพูด (Pitch ${VOICE_PITCH})...`;
-      };
-      utter.onend = () => {
-        if (statusEl) statusEl.textContent = isMicOn ? 'ไมค์เปิดอยู่ • กำลังฟัง...' : 'ไมค์ปิดอยู่ • พร้อมคุย';
-        if (onDone) onDone();
-      };
-      utter.onerror = (ev) => {
-        if (statusEl) statusEl.textContent = `TTS เล่นไม่ได้ (${ev?.error || 'error'})`;
-        if (onDone) onDone();
-      };
-
-      synth.speak(utter);
-    }
-
-    window.testVoiceNow = () => {
-      speakPitch16(WELCOME_MESSAGE);
-    };
-
     function stopMic() {
       isMicOn = false;
       const micBtn = document.getElementById('mic-btn');
@@ -710,11 +700,11 @@ Rules:
         try { recognition.stop(); } catch (_) {}
       }
       if (statusEl && document.getElementById('call-modal').classList.contains('active')) {
-        statusEl.textContent = `Pitch ${VOICE_PITCH} • ไมค์ปิดอยู่`;
+        statusEl.textContent = 'พร้อมใช้งาน • Pitch 1.6 คงที่';
       }
     }
 
-    window.toggleMic = async () => {
+    window.toggleMic = () => {
       if (isMicOn) {
         stopMic();
         return;
@@ -728,12 +718,6 @@ Rules:
         if (statusEl) statusEl.textContent = 'WebView นี้ไม่มี SpeechRecognition ให้พิมพ์ส่งในช่องได้เลย';
         return;
       }
-
-      try {
-        if (window.speechSynthesis && typeof window.speechSynthesis.resume === 'function') {
-          window.speechSynthesis.resume();
-        }
-      } catch (_) {}
 
       recognition = new SpeechRec();
       recognition.lang = 'th-TH';
@@ -754,7 +738,7 @@ Rules:
 
       recognition.onerror = (ev) => {
         stopMic();
-        if (statusEl) statusEl.textContent = `เปิดไมค์ไม่สำเร็จ (${ev?.error || 'not-allowed'})`;
+        if (statusEl) statusEl.textContent = `เปิดไมค์ไม่สำเร็จ (${ev?.error || 'error'})`;
       };
 
       recognition.onend = () => {
@@ -812,11 +796,6 @@ Rules:
     };
 
     window.openCall = () => {
-      try {
-        if (window.speechSynthesis && typeof window.speechSynthesis.resume === 'function') {
-          window.speechSynthesis.resume();
-        }
-      } catch (_) {}
       document.getElementById('call-modal').classList.add('active');
       renderCallLog();
     };
