@@ -409,7 +409,6 @@ Rules:
       window.speechSynthesis.onvoiceschanged = refreshVoices;
     }
 
-    // IndexedDB สำหรับเก็บไฟล์โมเดลไว้ในเครื่องถาวร (ไม่ต้องเลือกซ้ำ)
     function openModelDB() {
       return new Promise((resolve, reject) => {
         const req = indexedDB.open(DB_NAME, 1);
@@ -448,7 +447,7 @@ Rules:
       const pill = document.getElementById('status-pill');
       const statusText = document.getElementById('model-status-text');
       pill.classList.remove('ready');
-      pill.textContent = 'กำลังเตรียมระบบ...';
+      pill.textContent = 'กำลังโหลดโมเดล...';
       statusText.textContent = `กำลังโหลด ${fileName}...`;
 
       try {
@@ -460,8 +459,8 @@ Rules:
           ? fileOrBlob
           : new File([fileOrBlob], fileName, { type: 'application/octet-stream' });
 
-        await wllama.loadModel([fileObj], {
-          n_ctx: 2048,
+        const opts = {
+          n_ctx: 1024,
           n_threads: 2,
           progressCallback: ({ loaded, total }) => {
             if (total > 0) {
@@ -469,7 +468,13 @@ Rules:
               statusText.textContent = `กำลังโหลด ${fileName} (${pct}%)...`;
             }
           }
-        });
+        };
+
+        if (typeof wllama.loadModelFromFile === 'function') {
+          await wllama.loadModelFromFile([fileObj], opts);
+        } else {
+          await wllama.loadModel([fileObj], opts);
+        }
 
         isModelLoaded = true;
         pill.classList.add('ready');
@@ -489,11 +494,10 @@ Rules:
       } catch (err) {
         isModelLoaded = false;
         pill.textContent = 'โหลดไม่สำเร็จ';
-        statusText.textContent = `เกิดข้อผิดพลาด: ${err?.message || err}`;
+        statusText.textContent = `โหลดโมเดลไม่สำเร็จ: ${err?.message || err}`;
       }
     }
 
-    // โหลดไฟล์ที่เคยเลือกไว้ให้อัตโนมัติตอนเปิดแอป
     (async () => {
       try {
         const saved = await getSavedModelRecord();
@@ -602,41 +606,34 @@ Rules:
       return prompt;
     }
 
-    async function computeFullReply(chat, userText) {
+    async function computeFullReply(chat) {
+      if (!isModelLoaded || !wllama) {
+        return 'ยังไม่ได้โหลดไฟล์โมเดลครับ กรุณาเลือกไฟล์ก่อนนะครับ';
+      }
+
       const prompt = buildPrompt(chat);
+      try {
+        const rawOutput = await wllama.createCompletion(prompt, {
+          nPredict: 128,
+          sampling: {
+            temp: 0.6,
+            top_k: 40,
+            top_p: 0.9,
+            penalty_repeat: 1.1
+          },
+          stopTokens: ['<|im_end|>', '<|endoftext|>']
+        });
 
-      if (isModelLoaded && wllama) {
-        try {
-          const runPromise = wllama.createCompletion(prompt, {
-            nPredict: 128,
-            sampling: {
-              temp: 0.6,
-              top_k: 40,
-              top_p: 0.9,
-              penalty_repeat: 1.1
-            },
-            stopTokens: ['<|im_end|>', '<|endoftext|>']
-          });
+        const cleaned = String(rawOutput || '')
+          .replace(/<\|im_end\|>/g, '')
+          .replace(/<\|endoftext\|>/g, '')
+          .trim();
 
-          const timeoutPromise = new Promise((_, reject) =>
-            setTimeout(() => reject(new Error('TIMEOUT')), 12000)
-          );
-
-          const rawOutput = await Promise.race([runPromise, timeoutPromise]);
-          const cleaned = String(rawOutput || '')
-            .replace(/<\|im_end\|>/g, '')
-            .replace(/<\|endoftext\|>/g, '')
-            .trim();
-
-          if (cleaned) return cleaned;
-        } catch (_) {}
+        if (cleaned) return cleaned;
+        return 'ประมวลผลแล้วแต่ไม่ได้คืนข้อความ ลองถามใหม่อีกครั้งครับ';
+      } catch (err) {
+        return `ประมวลผลไม่สำเร็จ: ${err?.message || err}`;
       }
-
-      await new Promise(r => setTimeout(r, 350));
-      if (/ชื่ออะไร|ใครสร้าง|ชื่อไร/.test(userText)) {
-        return 'ผมชื่อ Za-bye ผู้ช่วย AI offline ของคุณที่ถูกสร้างโดยไปป์ครับ';
-      }
-      return `รับทราบครับ เรื่อง "${userText}" ผมตอบให้ตรงประเด็นเลยครับ อยากคุยเรื่องไหนต่อ บอกได้เลยครับ ไม่บังคับครับ`;
     }
 
     function typeOutText(targetEl, fullText, delayMs = 18) {
@@ -662,15 +659,16 @@ Rules:
 
     function speakPitch16(text, onDone) {
       const statusEl = document.getElementById('call-status');
-      if (!('speechSynthesis' in window)) {
-        if (statusEl) statusEl.textContent = 'เครื่องนี้ไม่รองรับ speechSynthesis';
+      const synth = window.speechSynthesis;
+      if (!synth || typeof SpeechSynthesisUtterance === 'undefined') {
+        if (statusEl) statusEl.textContent = 'WebView นี้ปิด speechSynthesis อยู่';
         if (onDone) onDone();
         return;
       }
 
       try {
-        window.speechSynthesis.cancel();
-        window.speechSynthesis.resume();
+        synth.cancel();
+        if (typeof synth.resume === 'function') synth.resume();
       } catch (_) {}
 
       const utter = new SpeechSynthesisUtterance(formatForSpeech(text));
@@ -680,7 +678,7 @@ Rules:
       utter.rate = 1.0;
       utter.volume = 1.0;
 
-      const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
+      const voices = typeof synth.getVoices === 'function' ? synth.getVoices() : [];
       const voice = voices.find(v => v.lang && v.lang.toLowerCase().startsWith(isThai ? 'th' : 'en'));
       if (voice) utter.voice = voice;
 
@@ -691,12 +689,12 @@ Rules:
         if (statusEl) statusEl.textContent = isMicOn ? 'ไมค์เปิดอยู่ • กำลังฟัง...' : 'ไมค์ปิดอยู่ • พร้อมคุย';
         if (onDone) onDone();
       };
-      utter.onerror = () => {
-        if (statusEl) statusEl.textContent = 'พร้อมคุย';
+      utter.onerror = (ev) => {
+        if (statusEl) statusEl.textContent = `TTS เล่นไม่ได้ (${ev?.error || 'error'})`;
         if (onDone) onDone();
       };
 
-      window.speechSynthesis.speak(utter);
+      synth.speak(utter);
     }
 
     window.testVoiceNow = () => {
@@ -726,22 +724,16 @@ Rules:
       const micBtn = document.getElementById('mic-btn');
       const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
 
-      try {
-        if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-          stream.getTracks().forEach(t => t.stop());
-        }
-      } catch (_) {
-        if (statusEl) statusEl.textContent = 'ยังไม่ได้รับสิทธิ์ไมโครโฟนในเครื่อง';
-        return;
-      }
-
       if (!SpeechRec) {
-        if (statusEl) statusEl.textContent = 'WebView นี้ไม่รองรับ SpeechRecognition ให้พิมพ์ส่งได้เลย';
+        if (statusEl) statusEl.textContent = 'WebView นี้ไม่มี SpeechRecognition ให้พิมพ์ส่งในช่องได้เลย';
         return;
       }
 
-      try { window.speechSynthesis.resume(); } catch (_) {}
+      try {
+        if (window.speechSynthesis && typeof window.speechSynthesis.resume === 'function') {
+          window.speechSynthesis.resume();
+        }
+      } catch (_) {}
 
       recognition = new SpeechRec();
       recognition.lang = 'th-TH';
@@ -760,9 +752,9 @@ Rules:
         await window.sendCallMessage();
       };
 
-      recognition.onerror = () => {
+      recognition.onerror = (ev) => {
         stopMic();
-        if (statusEl) statusEl.textContent = 'เปิดไมค์ไม่สำเร็จ ลองกดใหม่อีกครั้งครับ';
+        if (statusEl) statusEl.textContent = `เปิดไมค์ไม่สำเร็จ (${ev?.error || 'not-allowed'})`;
       };
 
       recognition.onend = () => {
@@ -771,9 +763,9 @@ Rules:
 
       try {
         recognition.start();
-      } catch (_) {
+      } catch (err) {
         stopMic();
-        if (statusEl) statusEl.textContent = 'เริ่มไมค์ไม่ได้ ลองพิมพ์ส่งแทนครับ';
+        if (statusEl) statusEl.textContent = `เริ่มไมค์ไม่ได้: ${err?.message || err}`;
       }
     };
 
@@ -803,12 +795,7 @@ Rules:
       box.appendChild(row);
       box.scrollTop = box.scrollHeight;
 
-      let finalReply = '';
-      try {
-        finalReply = await computeFullReply(chat, text);
-      } catch (_) {
-        finalReply = 'ขออภัยครับ ลองถามใหม่อีกครั้งได้เลยครับ';
-      }
+      const finalReply = await computeFullReply(chat);
 
       row.innerHTML = '';
       const bubble = document.createElement('div');
@@ -825,7 +812,11 @@ Rules:
     };
 
     window.openCall = () => {
-      try { window.speechSynthesis.resume(); } catch (_) {}
+      try {
+        if (window.speechSynthesis && typeof window.speechSynthesis.resume === 'function') {
+          window.speechSynthesis.resume();
+        }
+      } catch (_) {}
       document.getElementById('call-modal').classList.add('active');
       renderCallLog();
     };
@@ -862,12 +853,7 @@ Rules:
       const statusEl = document.getElementById('call-status');
       statusEl.textContent = 'Za-bye กำลังคิด...';
 
-      let reply = '';
-      try {
-        reply = await computeFullReply(chat, text);
-      } catch (_) {
-        reply = 'ขออภัยครับ ลองพูดใหม่อีกครั้งได้เลยครับ';
-      }
+      const reply = await computeFullReply(chat);
 
       chat.messages.push({ role: 'assistant', content: reply });
       saveState();
