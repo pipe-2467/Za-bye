@@ -42,17 +42,19 @@ jobs:
           npx cap init "Za-bye" "com.pipe.zabye" --web-dir www
           npx cap add android
 
-      - name: Apply 6767.png as Android App Icon
+      - name: Apply 6767.png Icon, Manifest & MainActivity Fixes
         run: |
-          python3 -c '
-          from PIL import Image
+          cat << 'EOF' > apply_fixes.py
+          import glob
           import os
+          from PIL import Image
 
-          src = "6767.png"
-          if not os.path.exists(src):
+          # 1. Apply 6767.png as Android App Icon
+          src_icon = "6767.png"
+          if not os.path.exists(src_icon):
               raise FileNotFoundError("6767.png not found in repository root")
 
-          img = Image.open(src).convert("RGBA")
+          img = Image.open(src_icon).convert("RGBA")
           res_root = "android/app/src/main/res"
           sizes = {
               "mipmap-mdpi": 48,
@@ -61,7 +63,6 @@ jobs:
               "mipmap-xxhdpi": 144,
               "mipmap-xxxhdpi": 192,
           }
-
           for folder, px in sizes.items():
               out_dir = os.path.join(res_root, folder)
               os.makedirs(out_dir, exist_ok=True)
@@ -69,58 +70,53 @@ jobs:
               resized.save(os.path.join(out_dir, "ic_launcher.png"), "PNG")
               resized.save(os.path.join(out_dir, "ic_launcher_round.png"), "PNG")
               resized.save(os.path.join(out_dir, "ic_launcher_foreground.png"), "PNG")
-          '
 
-      - name: Add Microphone Permission to AndroidManifest
-        run: |
-          python3 -c '
-          path = "android/app/src/main/AndroidManifest.xml"
-          with open(path, "r", encoding="utf-8") as f:
-              content = f.read()
-          perms = [
-              "<uses-permission android:name=\"android.permission.RECORD_AUDIO\" />",
-              "<uses-permission android:name=\"android.permission.MODIFY_AUDIO_SETTINGS\" />"
-          ]
-          for p in perms:
-              if p not in content:
-                  content = content.replace("<application", p + "\n    <application", 1)
-          with open(path, "w", encoding="utf-8") as f:
-              f.write(content)
-          '
+          # 2. Add Microphone Permission to AndroidManifest.xml
+          manifest_path = "android/app/src/main/AndroidManifest.xml"
+          if os.path.exists(manifest_path):
+              with open(manifest_path, "r", encoding="utf-8") as f:
+                  manifest = f.read()
+              perms = [
+                  '<uses-permission android:name="android.permission.RECORD_AUDIO" />',
+                  '<uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />',
+              ]
+              for p in perms:
+                  if p not in manifest:
+                      manifest = manifest.replace("<application", p + "\n    <application", 1)
+              with open(manifest_path, "w", encoding="utf-8") as f:
+                  f.write(manifest)
 
-      - name: Configure MainActivity WebChromeClient Permissions
-        run: |
-          python3 -c '
-          import glob
-
-          files = glob.glob("android/app/src/main/**/MainActivity.java", recursive=True)
-          if files:
-              p = files[0]
-              with open(p, "r", encoding="utf-8") as f:
-                  src = f.read()
-              if "onPermissionRequest" not in src:
+          # 3. Configure MainActivity.java WebChromeClient Permissions
+          java_files = glob.glob("android/app/src/main/**/MainActivity.java", recursive=True)
+          if java_files:
+              main_path = java_files[0]
+              with open(main_path, "r", encoding="utf-8") as f:
+                  code = f.read()
+              if "onPermissionRequest" not in code:
                   hook = """
-  @Override
-  public void onCreate(android.os.Bundle savedInstanceState) {
-    super.onCreate(savedInstanceState);
-    if (getBridge() != null && getBridge().getWebView() != null) {
-      android.webkit.WebView wv = getBridge().getWebView();
-      wv.getSettings().setMediaPlaybackRequiresUserGesture(false);
-      wv.setWebChromeClient(new android.webkit.WebChromeClient() {
-        @Override
-        public void onPermissionRequest(final android.webkit.PermissionRequest request) {
-          runOnUiThread(() -> request.grant(request.getResources()));
-        }
-      });
-    }
-  }
-"""
-                  idx = src.rfind("}")
+            @Override
+            public void onCreate(android.os.Bundle savedInstanceState) {
+              super.onCreate(savedInstanceState);
+              if (getBridge() != null && getBridge().getWebView() != null) {
+                android.webkit.WebView wv = getBridge().getWebView();
+                wv.getSettings().setMediaPlaybackRequiresUserGesture(false);
+                wv.setWebChromeClient(new android.webkit.WebChromeClient() {
+                  @Override
+                  public void onPermissionRequest(final android.webkit.PermissionRequest request) {
+                    runOnUiThread(() -> request.grant(request.getResources()));
+                  }
+                });
+              }
+            }
+          """
+                  idx = code.rfind("}")
                   if idx != -1:
-                      src = src[:idx] + hook + "}\n"
-                      with open(p, "w", encoding="utf-8") as f:
-                          f.write(src)
-          '
+                      code = code[:idx] + hook + "}\n"
+                      with open(main_path, "w", encoding="utf-8") as f:
+                          f.write(code)
+          EOF
+          python3 apply_fixes.py
+          rm -f apply_fixes.py
 
       - name: Sync & Build Debug APK
         run: |
