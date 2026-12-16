@@ -59,7 +59,7 @@ jobs:
           restore-keys: |
             gradle-${{ runner.os }}-
 
-      - name: Apply 6767.png Icon, Manifest, llama.cpp NDK & MainActivity Fixes
+      - name: Apply 6767.png Icon, Manifest, Maven Mirror, llama.cpp NDK & MainActivity Fixes
         run: |
           python3 - << 'PYEOF'
           import glob
@@ -86,6 +86,16 @@ jobs:
               resized.save(os.path.join(out_dir, "ic_launcher.png"), "PNG")
               resized.save(os.path.join(out_dir, "ic_launcher_round.png"), "PNG")
               resized.save(os.path.join(out_dir, "ic_launcher_foreground.png"), "PNG")
+
+          for gfile in ["android/build.gradle", "android/settings.gradle"]:
+              if os.path.exists(gfile):
+                  with open(gfile, "r", encoding="utf-8") as f:
+                      content = f.read()
+                  if "mavenCentral()" in content and "maven-central.storage-download.googleapis.com" not in content:
+                      mirror = 'maven { url "https://maven-central.storage-download.googleapis.com/maven2/" }\n        mavenCentral()'
+                      content = content.replace("mavenCentral()", mirror)
+                      with open(gfile, "w", encoding="utf-8") as f:
+                          f.write(content)
 
           manifest_path = "android/app/src/main/AndroidManifest.xml"
           if os.path.exists(manifest_path):
@@ -519,7 +529,7 @@ jobs:
         run: |
           npx cap sync android
           cd android
-          ./gradlew assembleRelease
+          ./gradlew assembleRelease --max-workers=2
 
       - name: Upload Release APK Artifact
         uses: actions/upload-artifact@v4
