@@ -23,10 +23,11 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Setup Android SDK & NDK
+      - name: Setup Android SDK, CMake & NDK
         uses: android-actions/setup-android@v4
         with:
-          packages: 'platform-tools;cmake;3.22.1;ndk-bundle'
+          packages: 'platform-tools;cmake;3.22.1'
+          ndk: '26.3.11579264'
 
       - name: Install Pillow for app icon generation
         run: pip install pillow
@@ -55,7 +56,6 @@ jobs:
           import os
           from PIL import Image
 
-          # 1. App Icon from 6767.png
           src_icon = "6767.png"
           if not os.path.exists(src_icon):
               raise FileNotFoundError("6767.png not found in repository root")
@@ -77,7 +77,6 @@ jobs:
               resized.save(os.path.join(out_dir, "ic_launcher_round.png"), "PNG")
               resized.save(os.path.join(out_dir, "ic_launcher_foreground.png"), "PNG")
 
-          # 2. Permissions in AndroidManifest.xml
           manifest_path = "android/app/src/main/AndroidManifest.xml"
           if os.path.exists(manifest_path):
               with open(manifest_path, "r", encoding="utf-8") as f:
@@ -93,7 +92,6 @@ jobs:
               with open(manifest_path, "w", encoding="utf-8") as f:
                   f.write(manifest)
 
-          # 3. Create CMakeLists.txt & native-lib.cpp for llama.cpp
           llama_dir_candidates = ["llama.cpp", "external/llama.cpp"]
           found_llama = next((d for d in llama_dir_candidates if os.path.isdir(d)), None)
           if not found_llama:
@@ -117,6 +115,7 @@ set(LLAMA_OPENSSL OFF CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(LLAMA_BUILD_SERVER OFF CACHE BOOL "" FORCE)
 
 add_subdirectory("${{LLAMA_CPP_DIR}}" llama_build)
 
@@ -140,14 +139,16 @@ target_link_libraries(
           native_cpp = """#include <jni.h>
 #include <string>
 #include <vector>
+#include <mutex>
 #include "llama.h"
 
 namespace {
+std::mutex g_mtx;
 llama_model *g_model = nullptr;
 llama_context *g_ctx = nullptr;
 const llama_vocab *g_vocab = nullptr;
 
-void cleanup_engine() {
+void cleanup_engine_locked() {
     if (g_ctx) {
         llama_free(g_ctx);
         g_ctx = nullptr;
@@ -172,7 +173,8 @@ Java_com_pipe_zabye_MainActivity_nativeLoadModel(
     const char *path = env->GetStringUTFChars(jModelPath, nullptr);
     if (!path) return JNI_FALSE;
 
-    cleanup_engine();
+    std::lock_guard<std::mutex> lock(g_mtx);
+    cleanup_engine_locked();
     llama_backend_init();
 
     llama_model_params mparams = llama_model_default_params();
@@ -191,7 +193,7 @@ Java_com_pipe_zabye_MainActivity_nativeLoadModel(
 
     g_ctx = llama_init_from_model(g_model, cparams);
     if (!g_ctx) {
-        cleanup_engine();
+        cleanup_engine_locked();
         return JNI_FALSE;
     }
 
@@ -208,6 +210,7 @@ Java_com_pipe_zabye_MainActivity_nativeGenerate(
     jfloat temp,
     jfloat repeatPenalty
 ) {
+    std::lock_guard<std::mutex> lock(g_mtx);
     if (!g_model || !g_ctx || !g_vocab) {
         return env->NewStringUTF("");
     }
@@ -274,7 +277,8 @@ Java_com_pipe_zabye_MainActivity_nativeRelease(
     JNIEnv * /* env */,
     jobject /* thiz */
 ) {
-    cleanup_engine();
+    std::lock_guard<std::mutex> lock(g_mtx);
+    cleanup_engine_locked();
     llama_backend_free();
 }
 """
@@ -309,160 +313,175 @@ Java_com_pipe_zabye_MainActivity_nativeRelease(
                   with open(gradle_path, "w", encoding="utf-8") as f:
                       f.write(g_code)
 
-          # 4. MainActivity.java Native TTS + File Chooser + llama.cpp Bridge
           java_files = glob.glob("android/app/src/main/**/MainActivity.java", recursive=True)
           if java_files:
               main_path = java_files[0]
-              with open(main_path, "r", encoding="utf-8") as f:
-                  code = f.read()
+              main_java = """package com.pipe.zabye;
 
-              if "AndroidTTS" not in code:
-                  hook = """
-            static { System.loadLibrary("zabye_jni"); }
+import android.app.Activity;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Bundle;
+import android.speech.tts.TextToSpeech;
+import android.util.Base64;
+import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebView;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+import com.getcapacitor.BridgeActivity;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.util.Locale;
 
-            private native boolean nativeLoadModel(String modelPath, int nCtx, int nThreads);
-            private native String nativeGenerate(String prompt, int maxTokens, float temp, float repeatPenalty);
-            private native void nativeRelease();
+public class MainActivity extends BridgeActivity {
+  static {
+    System.loadLibrary("zabye_jni");
+  }
 
-            private android.speech.tts.TextToSpeech nativeTts;
-            private boolean nativeTtsReady = false;
-            private android.webkit.ValueCallback<android.net.Uri[]> filePathCallback;
+  private native boolean nativeLoadModel(String modelPath, int nCtx, int nThreads);
+  private native String nativeGenerate(String prompt, int maxTokens, float temp, float repeatPenalty);
+  private native void nativeRelease();
 
-            private final androidx.activity.result.ActivityResultLauncher<android.content.Intent> fileChooserLauncher =
-              registerForActivityResult(
-                new androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
-                result -> {
-                  if (filePathCallback == null) return;
-                  android.net.Uri[] results = null;
-                  if (result.getResultCode() == android.app.Activity.RESULT_OK && result.getData() != null) {
-                    String dataString = result.getData().getDataString();
-                    if (dataString != null) {
-                      results = new android.net.Uri[]{ android.net.Uri.parse(dataString) };
-                    }
-                  }
-                  filePathCallback.onReceiveValue(results);
-                  filePathCallback = null;
-                }
-              );
+  private TextToSpeech nativeTts;
+  private boolean nativeTtsReady = false;
+  private ValueCallback<Uri[]> filePathCallback;
 
-            public class NativeTtsBridge {
-              @android.webkit.JavascriptInterface
-              public void speak(String text, float pitch) {
-                if (text == null || text.trim().isEmpty()) return;
-                String formatted = text.trim().replaceAll("\\\\s+", ",").replaceAll(",+", ",");
-                runOnUiThread(() -> {
-                  if (nativeTts != null && nativeTtsReady) {
-                    java.util.Locale loc = formatted.matches(".*[ก-๙].*")
-                      ? new java.util.Locale("th", "TH")
-                      : java.util.Locale.US;
-                    nativeTts.setLanguage(loc);
-                    nativeTts.setPitch(pitch > 0 ? pitch : 1.6f);
-                    nativeTts.setSpeechRate(1.0f);
-                    nativeTts.speak(formatted, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "zabye_utt");
-                  }
-                });
-              }
+  private final ActivityResultLauncher<Intent> fileChooserLauncher =
+    registerForActivityResult(
+      new ActivityResultContracts.StartActivityForResult(),
+      result -> {
+        if (filePathCallback == null) return;
+        Uri[] results = null;
+        if (result.getResultCode() == Activity.RESULT_OK && result.getData() != null) {
+          String dataString = result.getData().getDataString();
+          if (dataString != null) {
+            results = new Uri[]{ Uri.parse(dataString) };
+          }
+        }
+        filePathCallback.onReceiveValue(results);
+        filePathCallback = null;
+      }
+    );
 
-              @android.webkit.JavascriptInterface
-              public void stop() {
-                runOnUiThread(() -> {
-                  if (nativeTts != null) {
-                    nativeTts.stop();
-                  }
-                });
-              }
-            }
+  public class NativeTtsBridge {
+    @JavascriptInterface
+    public void speak(String text, float pitch) {
+      if (text == null || text.trim().isEmpty()) return;
+      final String formatted = text.trim().replaceAll("\\\\s+", ",").replaceAll(",+", ",");
+      runOnUiThread(() -> {
+        if (nativeTts != null && nativeTtsReady) {
+          Locale loc = formatted.matches(".*[ก-๙].*")
+            ? new Locale("th", "TH")
+            : Locale.US;
+          nativeTts.setLanguage(loc);
+          nativeTts.setPitch(pitch > 0 ? pitch : 1.6f);
+          nativeTts.setSpeechRate(1.0f);
+          nativeTts.speak(formatted, TextToSpeech.QUEUE_FLUSH, null, "zabye_utt");
+        }
+      });
+    }
 
-            public class NativeLlmBridge {
-              @android.webkit.JavascriptInterface
-              public boolean isAvailable() {
-                return true;
-              }
+    @JavascriptInterface
+    public void stop() {
+      runOnUiThread(() -> {
+        if (nativeTts != null) {
+          nativeTts.stop();
+        }
+      });
+    }
+  }
 
-              @android.webkit.JavascriptInterface
-              public String saveModelBase64Chunk(String base64Chunk, boolean append) {
-                try {
-                  java.io.File outFile = new java.io.File(getFilesDir(), "zabye_active_model.gguf");
-                  byte[] data = android.util.Base64.decode(base64Chunk, android.util.Base64.DEFAULT);
-                  try (java.io.FileOutputStream out = new java.io.FileOutputStream(outFile, append)) {
-                    out.write(data);
-                  }
-                  return outFile.getAbsolutePath();
-                } catch (Exception e) {
-                  return "";
-                }
-              }
+  public class NativeLlmBridge {
+    @JavascriptInterface
+    public boolean isAvailable() {
+      return true;
+    }
 
-              @android.webkit.JavascriptInterface
-              public String loadSavedModel(int nCtx, int nThreads) {
-                try {
-                  java.io.File outFile = new java.io.File(getFilesDir(), "zabye_active_model.gguf");
-                  if (!outFile.exists() || outFile.length() == 0) return "";
-                  boolean ok = nativeLoadModel(outFile.getAbsolutePath(), nCtx, nThreads);
-                  return ok ? outFile.getAbsolutePath() : "";
-                } catch (Exception e) {
-                  return "";
-                }
-              }
+    @JavascriptInterface
+    public String saveModelBase64Chunk(String base64Chunk, boolean append) {
+      try {
+        File outFile = new File(getFilesDir(), "zabye_active_model.gguf");
+        byte[] data = Base64.decode(base64Chunk, Base64.DEFAULT);
+        try (FileOutputStream out = new FileOutputStream(outFile, append)) {
+          out.write(data);
+        }
+        return outFile.getAbsolutePath();
+      } catch (Exception e) {
+        return "";
+      }
+    }
 
-              @android.webkit.JavascriptInterface
-              public String generate(String prompt, int maxTokens, float temp, float repeatPenalty) {
-                return nativeGenerate(prompt, maxTokens, temp, repeatPenalty);
-              }
-            }
+    @JavascriptInterface
+    public String loadSavedModel(int nCtx, int nThreads) {
+      try {
+        File outFile = new File(getFilesDir(), "zabye_active_model.gguf");
+        if (!outFile.exists() || outFile.length() == 0) return "";
+        boolean ok = nativeLoadModel(outFile.getAbsolutePath(), nCtx, nThreads);
+        return ok ? outFile.getAbsolutePath() : "";
+      } catch (Exception e) {
+        return "";
+      }
+    }
 
-            @Override
-            public void onCreate(android.os.Bundle savedInstanceState) {
-              super.onCreate(savedInstanceState);
-              nativeTts = new android.speech.tts.TextToSpeech(this, status -> {
-                nativeTtsReady = (status == android.speech.tts.TextToSpeech.SUCCESS);
-              });
-              if (getBridge() != null && getBridge().getWebView() != null) {
-                android.webkit.WebView wv = getBridge().getWebView();
-                wv.getSettings().setMediaPlaybackRequiresUserGesture(false);
-                wv.addJavascriptInterface(new NativeTtsBridge(), "AndroidTTS");
-                wv.addJavascriptInterface(new NativeLlmBridge(), "AndroidLLM");
-                wv.setWebChromeClient(new android.webkit.WebChromeClient() {
-                  @Override
-                  public void onPermissionRequest(final android.webkit.PermissionRequest request) {
-                    runOnUiThread(() -> request.grant(request.getResources()));
-                  }
+    @JavascriptInterface
+    public String generate(String prompt, int maxTokens, float temp, float repeatPenalty) {
+      return nativeGenerate(prompt, maxTokens, temp, repeatPenalty);
+    }
+  }
 
-                  @Override
-                  public boolean onShowFileChooser(
-                    android.webkit.WebView webView,
-                    android.webkit.ValueCallback<android.net.Uri[]> callback,
-                    android.webkit.WebChromeClient.FileChooserParams fileChooserParams
-                  ) {
-                    if (filePathCallback != null) {
-                      filePathCallback.onReceiveValue(null);
-                    }
-                    filePathCallback = callback;
-                    android.content.Intent intent = new android.content.Intent(android.content.Intent.ACTION_GET_CONTENT);
-                    intent.addCategory(android.content.Intent.CATEGORY_OPENABLE);
-                    intent.setType("*/*");
-                    fileChooserLauncher.launch(android.content.Intent.createChooser(intent, "เลือกไฟล์โมเดล"));
-                    return true;
-                  }
-                });
-              }
-            }
+  @Override
+  public void onCreate(Bundle savedInstanceState) {
+    super.onCreate(savedInstanceState);
+    nativeTts = new TextToSpeech(this, status -> {
+      nativeTtsReady = (status == TextToSpeech.SUCCESS);
+    });
+    if (getBridge() != null && getBridge().getWebView() != null) {
+      WebView wv = getBridge().getWebView();
+      wv.getSettings().setMediaPlaybackRequiresUserGesture(false);
+      wv.addJavascriptInterface(new NativeTtsBridge(), "AndroidTTS");
+      wv.addJavascriptInterface(new NativeLlmBridge(), "AndroidLLM");
+      wv.setWebChromeClient(new WebChromeClient() {
+        @Override
+        public void onPermissionRequest(final PermissionRequest request) {
+          runOnUiThread(() -> request.grant(request.getResources()));
+        }
 
-            @Override
-            public void onDestroy() {
-              nativeRelease();
-              if (nativeTts != null) {
-                nativeTts.stop();
-                nativeTts.shutdown();
-              }
-              super.onDestroy();
-            }
-          """
-                  idx = code.rfind("}")
-                  if idx != -1:
-                      code = code[:idx] + hook + "}\n"
-                      with open(main_path, "w", encoding="utf-8") as f:
-                          f.write(code)
+        @Override
+        public boolean onShowFileChooser(
+          WebView webView,
+          ValueCallback<Uri[]> callback,
+          FileChooserParams fileChooserParams
+        ) {
+          if (filePathCallback != null) {
+            filePathCallback.onReceiveValue(null);
+          }
+          filePathCallback = callback;
+          Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
+          intent.addCategory(Intent.CATEGORY_OPENABLE);
+          intent.setType("*/*");
+          fileChooserLauncher.launch(Intent.createChooser(intent, "เลือกไฟล์โมเดล"));
+          return true;
+        }
+      });
+    }
+  }
+
+  @Override
+  public void onDestroy() {
+    nativeRelease();
+    if (nativeTts != null) {
+      nativeTts.stop();
+      nativeTts.shutdown();
+    }
+    super.onDestroy();
+  }
+}
+"""
+              with open(main_path, "w", encoding="utf-8") as f:
+                  f.write(main_java)
           EOF
           python3 apply_fixes.py
           rm -f apply_fixes.py
