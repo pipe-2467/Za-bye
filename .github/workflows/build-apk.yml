@@ -59,7 +59,7 @@ jobs:
           restore-keys: |
             gradle-${{ runner.os }}-
 
-      - name: Apply 6767.png Icon, Manifest, Maven Mirror, llama.cpp NDK & MainActivity Fixes
+      - name: Apply 6767.png Icon, Manifest, Maven Mirror, ML Kit, NDK & MainActivity Fixes
         run: |
           python3 - << 'PYEOF'
           import glob
@@ -357,6 +357,15 @@ jobs:
                       "release {\n                    signingConfig signingConfigs.debug",
                       1,
                   )
+              mlkit_deps = """
+              implementation 'com.google.mlkit:language-id:17.0.6'
+              implementation 'com.google.mlkit:translate:17.0.3'
+          """
+              if "com.google.mlkit:translate" not in g_code:
+                  if "dependencies {" in g_code:
+                      g_code = g_code.replace("dependencies {", "dependencies {" + mlkit_deps, 1)
+                  else:
+                      g_code += "\ndependencies {" + mlkit_deps + "}\n"
               with open(gradle_path, "w", encoding="utf-8") as f:
                   f.write(g_code)
 
@@ -379,6 +388,12 @@ jobs:
           import androidx.activity.result.ActivityResultLauncher;
           import androidx.activity.result.contract.ActivityResultContracts;
           import com.getcapacitor.BridgeActivity;
+          import com.google.mlkit.nl.languageid.LanguageIdentification;
+          import com.google.mlkit.nl.languageid.LanguageIdentifier;
+          import com.google.mlkit.nl.translate.TranslateLanguage;
+          import com.google.mlkit.nl.translate.Translation;
+          import com.google.mlkit.nl.translate.Translator;
+          import com.google.mlkit.nl.translate.TranslatorOptions;
           import java.io.File;
           import java.io.FileOutputStream;
           import java.util.Locale;
@@ -394,6 +409,7 @@ jobs:
 
             private TextToSpeech nativeTts;
             private boolean nativeTtsReady = false;
+            private LanguageIdentifier languageIdentifier;
             private ValueCallback<Uri[]> filePathCallback;
 
             private final ActivityResultLauncher<Intent> fileChooserLauncher =
@@ -412,6 +428,92 @@ jobs:
                   filePathCallback = null;
                 }
               );
+
+            private String resolveMlKitLang(String code) {
+              if (code == null || code.trim().isEmpty()) return TranslateLanguage.ENGLISH;
+              String c = code.trim().toLowerCase(Locale.ROOT);
+              if (c.startsWith("th")) return TranslateLanguage.THAI;
+              if (c.startsWith("en")) return TranslateLanguage.ENGLISH;
+              if (c.startsWith("ja")) return TranslateLanguage.JAPANESE;
+              if (c.startsWith("ko")) return TranslateLanguage.KOREAN;
+              if (c.startsWith("zh")) return TranslateLanguage.CHINESE;
+              if (c.startsWith("es")) return TranslateLanguage.SPANISH;
+              if (c.startsWith("fr")) return TranslateLanguage.FRENCH;
+              if (c.startsWith("de")) return TranslateLanguage.GERMAN;
+              if (c.startsWith("ru")) return TranslateLanguage.RUSSIAN;
+              if (c.startsWith("ar")) return TranslateLanguage.ARABIC;
+              if (c.startsWith("vi")) return TranslateLanguage.VIETNAMESE;
+              if (c.startsWith("id")) return TranslateLanguage.INDONESIAN;
+              String mapped = TranslateLanguage.fromLanguageTag(c);
+              return mapped != null ? mapped : TranslateLanguage.ENGLISH;
+            }
+
+            private void sendJsCallback(String callbackName, String value) {
+              if (getBridge() == null || getBridge().getWebView() == null) return;
+              final String safe = value == null ? "" : value
+                .replace("\\", "\\\\")
+                .replace("'", "\\'")
+                .replace("\n", "\\n")
+                .replace("\r", "");
+              runOnUiThread(() -> {
+                WebView wv = getBridge().getWebView();
+                wv.evaluateJavascript("window." + callbackName + " && window." + callbackName + "('" + safe + "');", null);
+              });
+            }
+
+            public class NativeTranslateBridge {
+              @JavascriptInterface
+              public boolean isAvailable() {
+                return true;
+              }
+
+              @JavascriptInterface
+              public void detectLanguage(String text, String callbackName) {
+                if (languageIdentifier == null || text == null || text.trim().isEmpty()) {
+                  sendJsCallback(callbackName, "en");
+                  return;
+                }
+                languageIdentifier.identifyLanguage(text)
+                  .addOnSuccessListener(code -> {
+                    String resolved = (code == null || "und".equals(code)) ? "en" : code;
+                    sendJsCallback(callbackName, resolved);
+                  })
+                  .addOnFailureListener(e -> sendJsCallback(callbackName, "en"));
+              }
+
+              @JavascriptInterface
+              public void translateText(String text, String sourceLang, String targetLang, String callbackName) {
+                if (text == null || text.trim().isEmpty()) {
+                  sendJsCallback(callbackName, "");
+                  return;
+                }
+                String srcCode = resolveMlKitLang(sourceLang);
+                String tgtCode = resolveMlKitLang(targetLang);
+                if (srcCode.equals(tgtCode)) {
+                  sendJsCallback(callbackName, text);
+                  return;
+                }
+                TranslatorOptions options = new TranslatorOptions.Builder()
+                  .setSourceLanguage(srcCode)
+                  .setTargetLanguage(tgtCode)
+                  .build();
+                final Translator translator = Translation.getClient(options);
+                translator.downloadModelIfNeeded()
+                  .addOnSuccessListener(unused -> translator.translate(text)
+                    .addOnSuccessListener(translated -> {
+                      sendJsCallback(callbackName, translated);
+                      translator.close();
+                    })
+                    .addOnFailureListener(err -> {
+                      sendJsCallback(callbackName, text);
+                      translator.close();
+                    }))
+                  .addOnFailureListener(err -> {
+                    sendJsCallback(callbackName, text);
+                    translator.close();
+                  });
+              }
+            }
 
             public class NativeTtsBridge {
               @JavascriptInterface
@@ -486,6 +588,7 @@ jobs:
             @Override
             public void onCreate(Bundle savedInstanceState) {
               super.onCreate(savedInstanceState);
+              languageIdentifier = LanguageIdentification.getClient();
               nativeTts = new TextToSpeech(this, status -> {
                 nativeTtsReady = (status == TextToSpeech.SUCCESS);
               });
@@ -494,6 +597,7 @@ jobs:
                 wv.getSettings().setMediaPlaybackRequiresUserGesture(false);
                 wv.addJavascriptInterface(new NativeTtsBridge(), "AndroidTTS");
                 wv.addJavascriptInterface(new NativeLlmBridge(), "AndroidLLM");
+                wv.addJavascriptInterface(new NativeTranslateBridge(), "AndroidTranslate");
                 wv.setWebChromeClient(new WebChromeClient() {
                   @Override
                   public void onPermissionRequest(final PermissionRequest request) {
@@ -523,6 +627,9 @@ jobs:
             @Override
             public void onDestroy() {
               nativeRelease();
+              if (languageIdentifier != null) {
+                languageIdentifier.close();
+              }
               if (nativeTts != null) {
                 nativeTts.stop();
                 nativeTts.shutdown();
