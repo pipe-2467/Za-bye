@@ -27,6 +27,20 @@
       position: relative;
     }
 
+    #sidebar-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.5);
+      z-index: 20;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+    }
+    #sidebar-backdrop.active {
+      display: block;
+      opacity: 1;
+    }
+
     aside {
       width: 265px;
       background: var(--sidebar);
@@ -35,30 +49,18 @@
       flex-direction: column;
       padding: 12px;
       gap: 10px;
-      transition: transform 0.2s ease, width 0.2s ease, margin-left 0.2s ease;
-      z-index: 25;
-      flex-shrink: 0;
-    }
-    aside.closed {
-      transform: translateX(-100%);
       position: fixed;
       top: 0;
       bottom: 0;
       left: 0;
+      transform: translateX(0);
+      transition: transform 0.2s ease;
+      z-index: 30;
+      box-shadow: 4px 0 20px rgba(0, 0, 0, 0.45);
     }
-    @media (min-width: 721px) {
-      aside {
-        position: static;
-        transform: translateX(0);
-      }
-      aside.closed {
-        position: static;
-        width: 0;
-        padding: 0;
-        border: none;
-        overflow: hidden;
-        transform: none;
-      }
+    aside.closed {
+      transform: translateX(-100%);
+      pointer-events: none;
     }
 
     .side-top {
@@ -138,6 +140,7 @@
     button.load-btn { background: #1d4ed8; border-color: #2563eb; }
 
     .main {
+      width: 100%;
       flex: 1;
       display: flex;
       flex-direction: column;
@@ -164,7 +167,7 @@
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
-      max-width: 190px;
+      max-width: 210px;
     }
     .status-pill.ready {
       color: #6ee7b7;
@@ -310,7 +313,7 @@
 </head>
 <body>
 
-  <aside id="sidebar">
+  <aside id="sidebar" class="closed">
     <div class="side-top">
       <button class="new-chat-btn" onclick="createNewChat()">+ แชทใหม่</button>
       <button class="close-side-btn" onclick="closeSidebar()" aria-label="ปิดแถบด้านซ้าย">✕</button>
@@ -323,6 +326,8 @@
       <button class="danger" onclick="deleteCurrentChat()">ลบแชท</button>
     </div>
   </aside>
+
+  <div id="sidebar-backdrop" onclick="closeSidebar()"></div>
 
   <div class="main">
     <header>
@@ -375,11 +380,10 @@
     const WELCOME_MESSAGE = 'สวัสดีครับ ,ผมคือ Za-bye ผู้ช่วย AI offline ของคุณที่ถูกสร้างโดยไปป์';
 
     const SYSTEM_PROMPT = `คุณคือ "Za-bye" ผู้ช่วย AI ออฟไลน์เพศชาย สร้างโดย "ไปป์"
-กติกาสำคัญ:
-1. ตอบตรงคำถาม สั้น กระชับ เข้าใจง่าย ไม่ต้องเวิ่นเว้อหรือพูดซ้ำ
-2. ใช้สรรพนาม "ผม" เสมอ ห้ามใช้ "ฉัน" หรือ "ดิฉัน"
-3. ถ้าผู้ใช้บอกชื่อหรือข้อมูลอะไร ให้จำและตอบให้ตรงบริบทล่าสุดเสมอ
-4. ตอบภาษาไทยเมื่อถามภาษาไทย และภาษาอังกฤษเมื่อถามภาษาอังกฤษ`;
+กติกา:
+- ตอบสั้น กระชับ ตรงประเด็นที่สุด (1-2 ประโยค)
+- ใช้คำว่า "ผม" เสมอ ห้ามใช้ "ฉัน" หรือ "ดิฉัน"
+- อ้างอิงข้อมูลที่ผู้ใช้บอกในแชทให้ถูกต้องและไม่แต่งเรื่องเกินจริง`;
 
     const PITCH = 1.6;
     const STORAGE_KEY = 'zabye_chats_v2';
@@ -393,10 +397,51 @@
 
     let wllama = null;
     let isModelLoaded = false;
+    let useNativeLlm = false;
     let isBusy = false;
     let state = loadState();
     let recognition = null;
     let isMicOn = false;
+
+    function hasNativeLlm() {
+      return !!(
+        window.AndroidLLM &&
+        typeof window.AndroidLLM.isAvailable === "function" &&
+        window.AndroidLLM.isAvailable()
+      );
+    }
+
+    function arrayBufferToBase64(buf) {
+      const bytes = new Uint8Array(buf);
+      let bin = '';
+      const step = 0x8000;
+      for (let i = 0; i < bytes.length; i += step) {
+        bin += String.fromCharCode.apply(null, bytes.subarray(i, i + step));
+      }
+      return btoa(bin);
+    }
+
+    async function writeFileToNativeStorage(file, statusText) {
+      const chunkSize = 1024 * 1024;
+      const total = file.size;
+      let offset = 0;
+      let firstChunk = true;
+
+      while (offset < total) {
+        const slice = file.slice(offset, Math.min(total, offset + chunkSize));
+        const ab = await slice.arrayBuffer();
+        const b64 = arrayBufferToBase64(ab);
+        const savedPath = window.AndroidLLM.saveModelBase64Chunk(b64, !firstChunk);
+        if (!savedPath) return "";
+        firstChunk = false;
+        offset += chunkSize;
+        if (total > 0 && statusText) {
+          const pct = Math.min(100, Math.round((offset / total) * 100));
+          statusText.textContent = `กำลังบันทึก ${file.name} ลงเครื่อง (${pct}%)...`;
+        }
+      }
+      return window.AndroidLLM.loadSavedModel(1024, 4);
+    }
 
     function pickThaiOrDefaultVoice() {
       const voices = window.speechSynthesis ? window.speechSynthesis.getVoices() : [];
@@ -493,24 +538,42 @@
       });
     }
 
-    async function initWllamaFromFile(fileOrBlob, fileName, announce) {
+    async function initModelFromFile(file, fileName, announce) {
       const pill = document.getElementById('status-pill');
       const statusText = document.getElementById('model-status-text');
       pill.classList.remove('ready');
       pill.textContent = 'กำลังโหลดโมเดล...';
-      statusText.textContent = `กำลังโหลด ${fileName}...`;
+      statusText.textContent = `กำลังเตรียม ${fileName}...`;
 
       try {
-        if (wllama) {
-          await wllama.exit();
+        if (hasNativeLlm()) {
+          const loadedPath = await writeFileToNativeStorage(file, statusText);
+          if (loadedPath) {
+            useNativeLlm = true;
+            isModelLoaded = true;
+            pill.classList.add('ready');
+            pill.textContent = 'พร้อมใช้งาน (llama.cpp)';
+            statusText.textContent = `พร้อมใช้งานออฟไลน์ (llama.cpp): ${fileName}`;
+            document.getElementById('model-banner').style.display = 'none';
+            if (announce) {
+              const chat = getActiveChat();
+              chat.messages.push({
+                role: 'assistant',
+                content: 'บันทึกไฟล์และโหลดด้วย llama.cpp เรียบร้อยแล้วครับ ครั้งต่อไปไม่ต้องเลือกซ้ำอีก'
+              });
+              saveState();
+              render();
+            }
+            return;
+          }
         }
-        wllama = new Wllama(CONFIG_PATHS);
-        const fileObj = fileOrBlob instanceof File
-          ? fileOrBlob
-          : new File([fileOrBlob], fileName, { type: 'application/octet-stream' });
 
+        useNativeLlm = false;
+        await saveModelBlob(file);
+        if (wllama) await wllama.exit();
+        wllama = new Wllama(CONFIG_PATHS);
         const opts = {
-          n_ctx: 1024,
+          n_ctx: 512,
           n_threads: 2,
           progressCallback: ({ loaded, total }) => {
             if (total > 0) {
@@ -519,11 +582,10 @@
             }
           }
         };
-
         if (typeof wllama.loadModelFromFile === 'function') {
-          await wllama.loadModelFromFile([fileObj], opts);
+          await wllama.loadModelFromFile([file], opts);
         } else {
-          await wllama.loadModel([fileObj], opts);
+          await wllama.loadModel([file], opts);
         }
 
         isModelLoaded = true;
@@ -550,9 +612,22 @@
 
     (async () => {
       try {
+        if (hasNativeLlm() && typeof window.AndroidLLM.loadSavedModel === "function") {
+          const loadedPath = window.AndroidLLM.loadSavedModel(1024, 4);
+          if (loadedPath) {
+            useNativeLlm = true;
+            isModelLoaded = true;
+            const pill = document.getElementById('status-pill');
+            pill.classList.add('ready');
+            pill.textContent = 'พร้อมใช้งาน (llama.cpp)';
+            document.getElementById('model-banner').style.display = 'none';
+            return;
+          }
+        }
         const saved = await getSavedModelRecord();
         if (saved && saved.blob) {
-          await initWllamaFromFile(saved.blob, saved.name || 'model.gguf', false);
+          const f = new File([saved.blob], saved.name || 'model.gguf', { type: 'application/octet-stream' });
+          await initModelFromFile(f, saved.name || 'model.gguf', false);
         }
       } catch (_) {}
     })();
@@ -583,17 +658,18 @@
 
     window.openSidebar = () => {
       document.getElementById('sidebar').classList.remove('closed');
+      document.getElementById('sidebar-backdrop')?.classList.add('active');
     };
 
     window.closeSidebar = () => {
       document.getElementById('sidebar').classList.add('closed');
+      document.getElementById('sidebar-backdrop')?.classList.remove('active');
     };
 
     window.onSelectModelFile = async (e) => {
       const file = e.target.files?.[0];
       if (!file) return;
-      await saveModelBlob(file);
-      await initWllamaFromFile(file, file.name, true);
+      await initModelFromFile(file, file.name, true);
     };
 
     window.createNewChat = () => {
@@ -607,7 +683,7 @@
       state.activeId = id;
       saveState();
       render();
-      if (window.innerWidth <= 720) closeSidebar();
+      closeSidebar();
     };
 
     window.switchChat = (id) => {
@@ -615,7 +691,7 @@
       state.activeId = id;
       saveState();
       render();
-      if (window.innerWidth <= 720) closeSidebar();
+      closeSidebar();
     };
 
     window.duplicateCurrentChat = () => {
@@ -630,7 +706,7 @@
       state.activeId = copyId;
       saveState();
       render();
-      if (window.innerWidth <= 720) closeSidebar();
+      closeSidebar();
     };
 
     window.deleteCurrentChat = () => {
@@ -658,22 +734,32 @@
 
     function cleanModelReply(rawText) {
       return String(rawText || '')
-        .replace(/<\|im_start\|>.*$/gs, '')
+        .replace(/<\|im_start\|>[\s\S]*$/g, '')
         .replace(/<\|im_end\|>/g, '')
         .replace(/<\|endoftext\|>/g, '')
+        .replace(/^(Za-bye|ผู้ช่วย|Assistant)\s*:\s*/i, '')
         .replace(/\bฉัน\b/g, 'ผม')
         .trim();
     }
 
     async function computeFullReply(chat, userText) {
-      if (!isModelLoaded || !wllama) {
+      if (!isModelLoaded) {
         return 'ยังไม่ได้โหลดไฟล์โมเดลครับ กรุณาเลือกไฟล์ก่อนนะครับ';
       }
 
       const prompt = buildPrompt(chat);
       try {
+        if (useNativeLlm && hasNativeLlm() && typeof window.AndroidLLM.generate === "function") {
+          const rawNative = window.AndroidLLM.generate(prompt, 72, 0.25, 1.15);
+          const cleanedNative = cleanModelReply(rawNative);
+          if (cleanedNative) return cleanedNative;
+          return `รับทราบครับ "${userText}" มีอะไรให้ผมช่วยเพิ่มไหมครับ`;
+        }
+
+        if (!wllama) return 'ยังไม่ได้โหลดไฟล์โมเดลครับ กรุณาเลือกไฟล์ก่อนนะครับ';
+
         const runPromise = wllama.createCompletion(prompt, {
-          nPredict: 72,
+          nPredict: 56,
           sampling: {
             temp: 0.25,
             top_k: 20,
@@ -684,20 +770,20 @@
         });
 
         const timeoutPromise = new Promise((_, reject) =>
-          setTimeout(() => reject(new Error('หมดเวลาประมวลผล (ช้าเกินไป)')), 15000)
+          setTimeout(() => reject(new Error('หมดเวลาประมวลผล')), 45000)
         );
 
         const rawOutput = await Promise.race([runPromise, timeoutPromise]);
         const cleaned = cleanModelReply(rawOutput);
 
         if (cleaned) return cleaned;
-        return `รับทราบครับ "${userText}" มีอะไรให้ผมช่วยเพิ่มเติมไหมครับ`;
+        return `รับทราบครับ "${userText}" มีอะไรให้ผมช่วยเพิ่มไหมครับ`;
       } catch (err) {
-        return `ตอบช้าหรือประมวลผลไม่สำเร็จครับ (${err?.message || err}) ลองพิมพ์คำถามสั้นๆ อีกครั้งนะครับ`;
+        return `ประมวลผลไม่สำเร็จครับ (${err?.message || err}) ลองพิมพ์สั้นๆ อีกครั้งนะครับ`;
       }
     }
 
-    function typeOutText(targetEl, fullText, delayMs = 18) {
+    function typeOutText(targetEl, fullText, delayMs = 15) {
       return new Promise(resolve => {
         targetEl.textContent = '';
         let i = 0;
@@ -809,7 +895,7 @@
       bubble.className = 'bubble assistant';
       row.appendChild(bubble);
 
-      await typeOutText(bubble, finalReply, 18);
+      await typeOutText(bubble, finalReply, 15);
 
       chat.messages.push({ role: 'assistant', content: finalReply });
       saveState();
