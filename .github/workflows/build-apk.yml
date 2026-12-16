@@ -104,11 +104,13 @@ jobs:
           cmake_lines = [
               "cmake_minimum_required(VERSION 3.22.1)",
               'project("zabye_jni")',
+              "set(CMAKE_C_STANDARD 11)",
               "set(CMAKE_CXX_STANDARD 17)",
               'set(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} -O3")',
               'set(LLAMA_CPP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/' + rel_llama + '")',
               'set(GGML_NATIVE OFF CACHE BOOL "" FORCE)',
               'set(GGML_OPENMP OFF CACHE BOOL "" FORCE)',
+              'set(GGML_CPU_ALLVARIANTS OFF CACHE BOOL "" FORCE)',
               'set(LLAMA_OPENSSL OFF CACHE BOOL "" FORCE)',
               'set(LLAMA_BUILD_TESTS OFF CACHE BOOL "" FORCE)',
               'set(LLAMA_BUILD_TOOLS OFF CACHE BOOL "" FORCE)',
@@ -283,7 +285,7 @@ jobs:
                   externalNativeBuild {
                       cmake {
                           cppFlags "-std=c++17 -O3"
-                          arguments "-DCMAKE_BUILD_TYPE=Release", "-DGGML_NATIVE=OFF", "-DGGML_OPENMP=OFF", "-DLLAMA_OPENSSL=OFF", "-DLLAMA_BUILD_TESTS=OFF", "-DLLAMA_BUILD_TOOLS=OFF", "-DLLAMA_BUILD_EXAMPLES=OFF", "-DLLAMA_BUILD_SERVER=OFF"
+                          arguments "-DCMAKE_BUILD_TYPE=Release", "-DGGML_NATIVE=OFF", "-DGGML_OPENMP=OFF", "-DGGML_CPU_ALLVARIANTS=OFF", "-DLLAMA_OPENSSL=OFF", "-DLLAMA_BUILD_TESTS=OFF", "-DLLAMA_BUILD_TOOLS=OFF", "-DLLAMA_BUILD_EXAMPLES=OFF", "-DLLAMA_BUILD_SERVER=OFF"
                       }
                   }
               }
