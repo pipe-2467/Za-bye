@@ -361,9 +361,9 @@ jobs:
                   f.write(g_code)
 
           java_files = glob.glob("android/app/src/main/**/MainActivity.java", recursive=True)
-          main_path = java_files[0] if java_files else "android/app/src/main/java/com/pipe/zabye/MainActivity.java"
-          os.makedirs(os.path.dirname(main_path), exist_ok=True)
-          main_java = r'''package com.pipe.zabye;
+          if java_files:
+              main_path = java_files[0]
+              main_java = r'''package com.pipe.zabye;
 
           import android.app.Activity;
           import android.content.Intent;
@@ -417,7 +417,11 @@ jobs:
               @JavascriptInterface
               public void speak(String text, float pitch) {
                 if (text == null || text.trim().isEmpty()) return;
-                final String formatted = text.trim().replaceAll("\\s+", " ");
+                final String trimmed = text.trim();
+                final boolean isEnglish = trimmed.matches(".*[A-Za-z].*") && !trimmed.matches(".*[ก-๙].*");
+                final String formatted = isEnglish
+                  ? trimmed.replaceAll("\\s+", " ")
+                  : trimmed.replaceAll("\\s+", ",").replaceAll(",+", ",");
                 runOnUiThread(() -> {
                   if (nativeTts != null && nativeTtsReady) {
                     Locale loc = formatted.matches(".*[ก-๙].*")
@@ -527,8 +531,8 @@ jobs:
             }
           }
           '''
-          with open(main_path, "w", encoding="utf-8") as f:
-              f.write(main_java.strip() + "\n")
+              with open(main_path, "w", encoding="utf-8") as f:
+                  f.write(main_java.strip() + "\n")
           PYEOF
 
       - name: Sync & Build Release APK
