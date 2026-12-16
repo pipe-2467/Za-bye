@@ -351,8 +351,14 @@ jobs:
               }
           """
                   g_code = g_code.replace("android {", ndk_block, 1)
-                  with open(gradle_path, "w", encoding="utf-8") as f:
-                      f.write(g_code)
+              if "buildTypes {" in g_code and "signingConfig signingConfigs.debug" not in g_code:
+                  g_code = g_code.replace(
+                      "release {",
+                      "release {\n                    signingConfig signingConfigs.debug",
+                      1,
+                  )
+              with open(gradle_path, "w", encoding="utf-8") as f:
+                  f.write(g_code)
 
           java_files = glob.glob("android/app/src/main/**/MainActivity.java", recursive=True)
           if java_files:
