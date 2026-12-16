@@ -107,7 +107,7 @@ jobs:
               'project("zabye_jni")',
               "set(CMAKE_CXX_STANDARD 17)",
               'set(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} -O3")',
-              f'set(LLAMA_CPP_DIR "${{CMAKE_CURRENT_SOURCE_DIR}}/{rel_llama}")',
+              'set(LLAMA_CPP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/' + rel_llama + '")',
               'set(GGML_NATIVE OFF CACHE BOOL "" FORCE)',
               'set(GGML_OPENMP OFF CACHE BOOL "" FORCE)',
               'set(LLAMA_OPENSSL OFF CACHE BOOL "" FORCE)',
@@ -469,10 +469,12 @@ jobs:
               with open(main_path, "w", encoding="utf-8") as f:
                   f.write(main_java.strip() + "\n")
           PYEOF
-          run: |
-            npx cap sync android
-            cd android
-            ./gradlew assembleDebug
+
+      - name: Sync & Build Debug APK
+        run: |
+          npx cap sync android
+          cd android
+          ./gradlew assembleDebug
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
