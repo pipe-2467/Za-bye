@@ -393,15 +393,8 @@
     import { Wllama } from './wllama/index.js';
 
     const WELCOME_MESSAGE = 'สวัสดีครับ ผมคือ Za-bye ผู้ช่วย AI ออฟไลน์ของคุณที่สร้างโดยไปป์';
-
-    const SYSTEM_PROMPT = `You are "Za-bye", an offline male AI assistant created by "Pipe".
-Rules:
-- Keep answers short, clear, and direct (1 to 2 sentences).
-- Speak naturally in English without awkward slang or meta commentary about online versions.
-- Stay accurate to what the user says in the conversation.`;
-
     const PITCH = 1.6;
-    const STORAGE_KEY = 'zabye_chats_v3';
+    const STORAGE_KEY = 'zabye_chats_v5';
     const DB_NAME = 'ZabyeModelStore';
     const STORE_NAME = 'models';
 
@@ -410,47 +403,6 @@ Rules:
       'multi-thread/wllama.wasm': './wllama/multi-thread/wllama.wasm',
     };
 
-    const TH_TO_EN = [
-      ['สวัสดีครับ', 'Hello'],
-      ['สวัสดีค่ะ', 'Hello'],
-      ['สวัสดี', 'Hello'],
-      ['ขอบคุณครับ', 'Thank you'],
-      ['ขอบคุณค่ะ', 'Thank you'],
-      ['ขอบคุณ', 'Thank you'],
-      ['ชื่ออะไร', 'What is your name'],
-      ['คุณชื่ออะไร', 'What is your name'],
-      ['สบายดีไหม', 'How are you'],
-      ['ทำอะไรอยู่', 'What are you doing'],
-      ['ช่วยหน่อย', 'Please help me'],
-      ['ไม่เข้าใจ', 'I do not understand'],
-      ['ใช่', 'Yes'],
-      ['ไม่ใช่', 'No'],
-      ['รักนะ', 'Love you'],
-      ['ไปก่อนนะ', 'Goodbye'],
-      ['ลาก่อน', 'Goodbye'],
-    ];
-
-    const EN_TO_TH = [
-      ['hello', 'สวัสดีครับ'],
-      ['hi there', 'สวัสดีครับ'],
-      ['hi', 'สวัสดีครับ'],
-      ['how are you', 'ผมสบายดีครับ แล้วคุณล่ะครับ'],
-      ['i am doing well', 'ผมสบายดีครับ'],
-      ['i am fine', 'ผมสบายดีครับ'],
-      ['my name is za-bye', 'ผมชื่อ Za-bye ครับ'],
-      ['what can i do for you', 'มีอะไรให้ผมช่วยไหมครับ'],
-      ['how can i help you', 'มีอะไรให้ผมช่วยไหมครับ'],
-      ['thank you', 'ยินดีครับ'],
-      ['thanks', 'ยินดีครับ'],
-      ['goodbye', 'ลาก่อนครับ'],
-      ['bye', 'ลาก่อนครับ'],
-      ['yes', 'ใช่ครับ'],
-      ['no', 'ไม่ใช่ครับ'],
-      ['i understand', 'ผมเข้าใจครับ'],
-      ['sorry', 'ขอโทษครับ'],
-      ['no problem', 'ไม่มีปัญหาครับ'],
-    ];
-
     let wllama = null;
     let isModelLoaded = false;
     let useNativeLlm = false;
@@ -458,6 +410,8 @@ Rules:
     let state = loadState();
     let recognition = null;
     let isMicOn = false;
+    let rememberedLang = 'en';
+    let cbSeq = 0;
 
     function hasNativeLlm() {
       return !!(
@@ -465,6 +419,101 @@ Rules:
         typeof window.AndroidLLM.isAvailable === "function" &&
         window.AndroidLLM.isAvailable()
       );
+    }
+
+    function hasNativeTranslate() {
+      return !!(
+        window.AndroidTranslate &&
+        typeof window.AndroidTranslate.isAvailable === "function" &&
+        window.AndroidTranslate.isAvailable()
+      );
+    }
+
+    function callNativeIdentifyLanguage(text) {
+      return new Promise((resolve) => {
+        if (!hasNativeTranslate() || typeof window.AndroidTranslate.detectLanguage !== "function") {
+          resolve(fallbackDetectLang(text));
+          return;
+        }
+        const cbName = `_zabye_lang_cb_${++cbSeq}`;
+        const timer = setTimeout(() => {
+          delete window[cbName];
+          resolve(fallbackDetectLang(text));
+        }, 4000);
+        window[cbName] = (code) => {
+          clearTimeout(timer);
+          delete window[cbName];
+          resolve(code || fallbackDetectLang(text));
+        };
+        try {
+          window.AndroidTranslate.detectLanguage(text, cbName);
+        } catch (_) {
+          clearTimeout(timer);
+          delete window[cbName];
+          resolve(fallbackDetectLang(text));
+        }
+      });
+    }
+
+    function callNativeTranslate(text, sourceLang, targetLang) {
+      return new Promise((resolve) => {
+        if (sourceLang === targetLang || !text.trim()) {
+          resolve(text);
+          return;
+        }
+        if (!hasNativeTranslate() || typeof window.AndroidTranslate.translateText !== "function") {
+          resolve(text);
+          return;
+        }
+        const cbName = `_zabye_tr_cb_${++cbSeq}`;
+        const timer = setTimeout(() => {
+          delete window[cbName];
+          resolve(text);
+        }, 8000);
+        window[cbName] = (translated) => {
+          clearTimeout(timer);
+          delete window[cbName];
+          resolve(translated || text);
+        };
+        try {
+          window.AndroidTranslate.translateText(text, sourceLang, targetLang, cbName);
+        } catch (_) {
+          clearTimeout(timer);
+          delete window[cbName];
+          resolve(text);
+        }
+      });
+    }
+
+    function fallbackDetectLang(text) {
+      if (/[\u0E00-\u0E7F]/.test(text)) return 'th';
+      if (/[\u3040-\u30FF]/.test(text)) return 'ja';
+      if (/[\uAC00-\uD7AF]/.test(text)) return 'ko';
+      if (/[\u4E00-\u9FFF]/.test(text)) return 'zh';
+      if (/[\u0600-\u06FF]/.test(text)) return 'ar';
+      if (/[\u0400-\u04FF]/.test(text)) return 'ru';
+      return 'en';
+    }
+
+    async function resolveUserLanguage(text) {
+      const clean = String(text || '').trim();
+      const letters = clean.match(/[\p{L}]/gu) || [];
+      if (letters.length === 0) {
+        rememberedLang = 'en';
+        return { lang: 'en', useTranslation: false };
+      }
+
+      const enLetters = clean.match(/[A-Za-z]/g) || [];
+      const nonEnRatio = Math.max(0, letters.length - enLetters.length) / letters.length;
+
+      if (nonEnRatio < 0.7) {
+        rememberedLang = 'en';
+        return { lang: 'en', useTranslation: false };
+      }
+
+      const detected = await callNativeIdentifyLanguage(clean);
+      rememberedLang = detected && detected !== 'und' ? detected : fallbackDetectLang(clean);
+      return { lang: rememberedLang, useTranslation: true };
     }
 
     function arrayBufferToBase64(buf) {
@@ -497,63 +546,6 @@ Rules:
         }
       }
       return window.AndroidLLM.loadSavedModel(1024, 4);
-    }
-
-    function detectLanguageInfo(text) {
-      const clean = String(text || '').trim();
-      const letters = clean.match(/[\p{L}]/gu) || [];
-      if (letters.length === 0) {
-        return { lang: 'en', nonEnglishRatio: 0, isNonEnglish70Plus: false };
-      }
-
-      const englishLetters = clean.match(/[A-Za-z]/g) || [];
-      const nonEnglishCount = Math.max(0, letters.length - englishLetters.length);
-      const nonEnglishRatio = nonEnglishCount / letters.length;
-      const isNonEnglish70Plus = nonEnglishRatio >= 0.7;
-
-      let lang = 'en';
-      if (/[\u0E00-\u0E7F]/.test(clean)) lang = 'th';
-      else if (/[\u3040-\u30FF]/.test(clean)) lang = 'ja';
-      else if (/[\uAC00-\uD7AF]/.test(clean)) lang = 'ko';
-      else if (/[\u4E00-\u9FFF]/.test(clean)) lang = 'zh';
-      else if (/[\u0600-\u06FF]/.test(clean)) lang = 'ar';
-      else if (/[\u0400-\u04FF]/.test(clean)) lang = 'ru';
-      else if (isNonEnglish70Plus) lang = 'other';
-
-      return { lang, nonEnglishRatio, isNonEnglish70Plus };
-    }
-
-    function translateToEnglish(text, langInfo) {
-      const raw = String(text || '').trim();
-      if (!raw || !langInfo.isNonEnglish70Plus) return raw;
-
-      if (langInfo.lang === 'th') {
-        const lower = raw.replace(/\s+/g, '');
-        for (const [th, en] of TH_TO_EN) {
-          if (lower === th.replace(/\s+/g, '') || raw.includes(th)) {
-            return en;
-          }
-        }
-      }
-
-      return `Please respond concisely in English to this message from a ${langInfo.lang} speaker: ${raw}`;
-    }
-
-    function translateFromEnglish(englishText, targetLang) {
-      const cleaned = String(englishText || '').trim();
-      if (!cleaned || targetLang === 'en') return cleaned;
-
-      if (targetLang === 'th') {
-        const lower = cleaned.toLowerCase().replace(/[.!?]+$/g, '').trim();
-        for (const [en, th] of EN_TO_TH) {
-          if (lower === en || lower.startsWith(en + ' ')) {
-            return th;
-          }
-        }
-        return `${cleaned} (แปลเป็นภาษาไทย: ผมรับทราบข้อความของคุณแล้วครับ)`;
-      }
-
-      return cleaned;
     }
 
     function isMostlyEnglish(text) {
@@ -852,95 +844,73 @@ Rules:
       render();
     };
 
-    function buildEnglishPrompt(chat, englishUserText) {
-      let prompt = `<|im_start|>system\n${SYSTEM_PROMPT}<|im_end|>\n`;
-      const recent = chat.messages.slice(-4);
-      for (const m of recent) {
-        const role = m.role === 'user' ? 'user' : 'assistant';
-        const line = role === 'user' && m.content === englishUserText ? englishUserText : m.content;
-        prompt += `<|im_start|>${role}\n${String(line || '').trim()}<|im_end|>\n`;
-      }
-      prompt += `<|im_start|>user\n${englishUserText}<|im_end|>\n<|im_start|>assistant\n`;
-      return prompt;
-    }
-
-    function cleanModelReply(rawText) {
+    function cleanRawReply(rawText) {
       return String(rawText || '')
         .replace(/<\|im_start\|>[\s\S]*$/g, '')
         .replace(/<\|im_end\|>/g, '')
         .replace(/<\|endoftext\|>/g, '')
-        .replace(/^(Za-bye|Assistant)\s*:\s*/i, '')
         .replace(/\s+/g, ' ')
         .trim();
     }
 
     async function computeFullReply(chat, userText) {
-      const langInfo = detectLanguageInfo(userText);
-      const englishInput = translateToEnglish(userText, langInfo);
+      const { lang, useTranslation } = await resolveUserLanguage(userText);
+      const promptInput = useTranslation
+        ? await callNativeTranslate(userText, lang, 'en')
+        : userText;
 
       if (!isModelLoaded) {
-        const msg = langInfo.isNonEnglish70Plus
-          ? translateFromEnglish('Please select a model file first.', langInfo.lang)
-          : 'Please select a model file first.';
-        return msg;
+        const msg = 'Please load a model first.';
+        return useTranslation ? await callNativeTranslate(msg, 'en', lang) : msg;
       }
 
-      const prompt = buildEnglishPrompt(chat, englishInput);
       try {
         let englishReply = '';
 
         if (useNativeLlm && hasNativeLlm() && typeof window.AndroidLLM.generate === "function") {
-          const nativePromise = new Promise((resolve, reject) => {
+          const nativeTask = new Promise((resolve, reject) => {
             setTimeout(() => {
               try {
-                const res = window.AndroidLLM.generate(prompt, 64, 0.25, 1.15);
-                resolve(res);
-              } catch (e) {
-                reject(e);
+                resolve(window.AndroidLLM.generate(`${promptInput}\n`, 48, 0.3, 1.15));
+              } catch (err) {
+                reject(err);
               }
-            }, 30);
+            }, 10);
           });
-          const timeoutPromise = new Promise((resolve) =>
-            setTimeout(() => resolve('Got it. Tell me more about what you need.'), 25000)
+          const guard = new Promise((resolve) =>
+            setTimeout(() => resolve('Okay, I am ready.'), 12000)
           );
-          const rawNative = await Promise.race([nativePromise, timeoutPromise]);
-          englishReply = cleanModelReply(rawNative);
+          englishReply = cleanRawReply(await Promise.race([nativeTask, guard]));
         } else if (wllama) {
-          const runPromise = wllama.createCompletion(prompt, {
-            nPredict: 52,
+          const wllamaTask = wllama.createCompletion(`${promptInput}\n`, {
+            nPredict: 44,
             sampling: {
-              temp: 0.25,
+              temp: 0.3,
               top_k: 20,
               top_p: 0.85,
               penalty_repeat: 1.15
             },
             stopTokens: ['<|im_end|>', '<|endoftext|>', '<|im_start|>']
           });
-
-          const timeoutPromise = new Promise((resolve) =>
-            setTimeout(() => resolve('Got it. How can I help you next?'), 25000)
+          const guard = new Promise((resolve) =>
+            setTimeout(() => resolve('Okay, I am ready.'), 12000)
           );
-
-          const rawOutput = await Promise.race([runPromise, timeoutPromise]);
-          englishReply = cleanModelReply(rawOutput);
+          englishReply = cleanRawReply(await Promise.race([wllamaTask, guard]));
         }
 
-        if (!englishReply) {
-          englishReply = 'Got it. What would you like to talk about next?';
-        }
-
-        return langInfo.isNonEnglish70Plus
-          ? translateFromEnglish(englishReply, langInfo.lang)
+        if (!englishReply) englishReply = 'Okay, I am ready.';
+        return useTranslation
+          ? await callNativeTranslate(englishReply, 'en', lang)
           : englishReply;
       } catch (_) {
-        const fallbackEn = 'I am ready. Please try a shorter message.';
-        return langInfo.isNonEnglish70Plus
-          ? translateFromEnglish(fallbackEn, langInfo.lang)
-          : fallbackEn;
+        const fallback = 'I am ready.';
+        return useTranslation
+          ? await callNativeTranslate(fallback, 'en', lang)
+          : fallback;
       }
     }
 
-    function typeOutText(targetEl, fullText, delayMs = 10) {
+    function typeOutText(targetEl, fullText, delayMs = 8) {
       return new Promise(resolve => {
         targetEl.textContent = '';
         let i = 0;
@@ -1052,7 +1022,7 @@ Rules:
       bubble.className = 'bubble assistant';
       row.appendChild(bubble);
 
-      await typeOutText(bubble, finalReply, 10);
+      await typeOutText(bubble, finalReply, 8);
 
       chat.messages.push({ role: 'assistant', content: finalReply });
       saveState();
