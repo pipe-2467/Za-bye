@@ -361,9 +361,9 @@ jobs:
                   f.write(g_code)
 
           java_files = glob.glob("android/app/src/main/**/MainActivity.java", recursive=True)
-          if java_files:
-              main_path = java_files[0]
-              main_java = r'''package com.pipe.zabye;
+          main_path = java_files[0] if java_files else "android/app/src/main/java/com/pipe/zabye/MainActivity.java"
+          os.makedirs(os.path.dirname(main_path), exist_ok=True)
+          main_java = r'''package com.pipe.zabye;
 
           import android.app.Activity;
           import android.content.Intent;
@@ -417,7 +417,7 @@ jobs:
               @JavascriptInterface
               public void speak(String text, float pitch) {
                 if (text == null || text.trim().isEmpty()) return;
-                final String formatted = text.trim().replaceAll("\\s+", ",").replaceAll(",+", ",");
+                final String formatted = text.trim().replaceAll("\\s+", " ");
                 runOnUiThread(() -> {
                   if (nativeTts != null && nativeTtsReady) {
                     Locale loc = formatted.matches(".*[ก-๙].*")
