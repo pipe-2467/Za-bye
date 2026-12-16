@@ -111,6 +111,7 @@ jobs:
               'set(LLAMA_CPP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/' + rel_llama + '")',
               'set(GGML_NATIVE OFF CACHE BOOL "" FORCE)',
               'set(GGML_OPENMP OFF CACHE BOOL "" FORCE)',
+              'set(GGML_CPU_ALLVARIANTS OFF CACHE BOOL "" FORCE)',
               'set(LLAMA_OPENSSL OFF CACHE BOOL "" FORCE)',
               'set(LLAMA_BUILD_TESTS OFF CACHE BOOL "" FORCE)',
               'set(LLAMA_BUILD_TOOLS OFF CACHE BOOL "" FORCE)',
@@ -165,7 +166,7 @@ jobs:
               llama_backend_init();
 
               llama_model_params mparams = llama_model_default_params();
-              mparams.use_mmap = true;
+              mparams.no_mmap = false;
 
               g_model = llama_model_load_from_file(path, mparams);
               env->ReleaseStringUTFChars(jModelPath, path);
@@ -224,7 +225,7 @@ jobs:
 
               auto sparams = llama_sampler_chain_default_params();
               llama_sampler *smpl = llama_sampler_chain_init(sparams);
-              llama_sampler_chain_add(smpl, llama_sampler_init_penalties(64, repeatPenalty > 0 ? repeatPenalty : 1.15f, 0.0f, 0.0f));
+              llama_sampler_chain_add(smpl, llama_sampler_init_penalties(64, repeatPenalty > 0 ? repeatPenalty : 1.15f, 0.0f, 0.0f, false));
               llama_sampler_chain_add(smpl, llama_sampler_init_top_k(20));
               llama_sampler_chain_add(smpl, llama_sampler_init_top_p(0.85f, 1));
               llama_sampler_chain_add(smpl, llama_sampler_init_temp(temp > 0 ? temp : 0.25f));
@@ -285,7 +286,7 @@ jobs:
                   externalNativeBuild {
                       cmake {
                           cppFlags "-std=c++17 -O3"
-                          arguments "-DCMAKE_BUILD_TYPE=Release", "-DGGML_NATIVE=OFF", "-DGGML_OPENMP=OFF", "-DLLAMA_OPENSSL=OFF", "-DLLAMA_BUILD_TESTS=OFF", "-DLLAMA_BUILD_TOOLS=OFF", "-DLLAMA_BUILD_EXAMPLES=OFF", "-DLLAMA_BUILD_SERVER=OFF"
+                          arguments "-DCMAKE_BUILD_TYPE=Release", "-DGGML_NATIVE=OFF", "-DGGML_OPENMP=OFF", "-DGGML_CPU_ALLVARIANTS=OFF", "-DLLAMA_OPENSSL=OFF", "-DLLAMA_BUILD_TESTS=OFF", "-DLLAMA_BUILD_TOOLS=OFF", "-DLLAMA_BUILD_EXAMPLES=OFF", "-DLLAMA_BUILD_SERVER=OFF"
                       }
                   }
               }
