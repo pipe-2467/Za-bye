@@ -393,8 +393,13 @@
     import { Wllama } from './wllama/index.js';
 
     const WELCOME_MESSAGE = 'สวัสดีครับ ผมคือ Za-bye ผู้ช่วย AI ออฟไลน์ของคุณที่สร้างโดยไปป์';
+    const ZABYE_SYSTEM_CONTEXT = [
+      'You are Za-bye, a helpful offline assistant.',
+      'Answer directly in 1 short, clear sentence.',
+      'Do not invent random stories or unrelated topics.'
+    ].join(' ');
     const PITCH = 1.6;
-    const STORAGE_KEY = 'zabye_chats_v5';
+    const STORAGE_KEY = 'zabye_chats_v6';
     const DB_NAME = 'ZabyeModelStore';
     const STORE_NAME = 'models';
 
@@ -844,13 +849,44 @@
       render();
     };
 
-    function cleanRawReply(rawText) {
-      return String(rawText || '')
+    function buildDirectPrompt(englishUserText) {
+      return [
+        '<|im_start|>system',
+        ZABYE_SYSTEM_CONTEXT,
+        '<|im_end|>',
+        '<|im_start|>user',
+        String(englishUserText || '').trim(),
+        '<|im_end|>',
+        '<|im_start|>assistant',
+        ''
+      ].join('\n');
+    }
+
+    function normalizeShortEnglishReply(rawText, englishUserText) {
+      const q = String(englishUserText || '').trim().toLowerCase();
+      if (/\b(what is your name|who are you|your name)\b/.test(q)) {
+        return 'My name is Za-bye.';
+      }
+
+      let out = String(rawText || '')
         .replace(/<\|im_start\|>[\s\S]*$/g, '')
         .replace(/<\|im_end\|>/g, '')
         .replace(/<\|endoftext\|>/g, '')
+        .replace(/^(Za-bye|Assistant|AI)\s*:\s*/i, '')
         .replace(/\s+/g, ' ')
         .trim();
+
+      if (!out) return 'I am ready to help.';
+
+      const firstSentenceMatch = out.match(/^[^.!?]+[.!?]?/);
+      if (firstSentenceMatch && firstSentenceMatch[0].trim()) {
+        out = firstSentenceMatch[0].trim();
+      }
+      if (out.length > 120) {
+        out = out.slice(0, 120).replace(/\s+\S*$/, '').trim();
+        if (!/[.!?]$/.test(out)) out += '.';
+      }
+      return out;
     }
 
     async function computeFullReply(chat, userText) {
@@ -864,46 +900,47 @@
         return useTranslation ? await callNativeTranslate(msg, 'en', lang) : msg;
       }
 
+      const prompt = buildDirectPrompt(promptInput);
       try {
-        let englishReply = '';
+        let rawEnglishReply = '';
 
         if (useNativeLlm && hasNativeLlm() && typeof window.AndroidLLM.generate === "function") {
           const nativeTask = new Promise((resolve, reject) => {
             setTimeout(() => {
               try {
-                resolve(window.AndroidLLM.generate(`${promptInput}\n`, 48, 0.3, 1.15));
+                resolve(window.AndroidLLM.generate(prompt, 28, 0.15, 1.15));
               } catch (err) {
                 reject(err);
               }
             }, 10);
           });
           const guard = new Promise((resolve) =>
-            setTimeout(() => resolve('Okay, I am ready.'), 12000)
+            setTimeout(() => resolve('I am ready to help.'), 12000)
           );
-          englishReply = cleanRawReply(await Promise.race([nativeTask, guard]));
+          rawEnglishReply = await Promise.race([nativeTask, guard]);
         } else if (wllama) {
-          const wllamaTask = wllama.createCompletion(`${promptInput}\n`, {
-            nPredict: 44,
+          const wllamaTask = wllama.createCompletion(prompt, {
+            nPredict: 28,
             sampling: {
-              temp: 0.3,
-              top_k: 20,
-              top_p: 0.85,
+              temp: 0.15,
+              top_k: 15,
+              top_p: 0.8,
               penalty_repeat: 1.15
             },
             stopTokens: ['<|im_end|>', '<|endoftext|>', '<|im_start|>']
           });
           const guard = new Promise((resolve) =>
-            setTimeout(() => resolve('Okay, I am ready.'), 12000)
+            setTimeout(() => resolve('I am ready to help.'), 12000)
           );
-          englishReply = cleanRawReply(await Promise.race([wllamaTask, guard]));
+          rawEnglishReply = await Promise.race([wllamaTask, guard]);
         }
 
-        if (!englishReply) englishReply = 'Okay, I am ready.';
+        const englishReply = normalizeShortEnglishReply(rawEnglishReply, promptInput);
         return useTranslation
           ? await callNativeTranslate(englishReply, 'en', lang)
           : englishReply;
       } catch (_) {
-        const fallback = 'I am ready.';
+        const fallback = 'I am ready to help.';
         return useTranslation
           ? await callNativeTranslate(fallback, 'en', lang)
           : fallback;
