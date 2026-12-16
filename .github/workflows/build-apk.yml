@@ -283,7 +283,7 @@ jobs:
                   externalNativeBuild {
                       cmake {
                           cppFlags "-std=c++17 -O3"
-                          arguments "-DGGML_NATIVE=OFF", "-DGGML_OPENMP=OFF", "-DLLAMA_OPENSSL=OFF"
+                          arguments "-DCMAKE_BUILD_TYPE=Release", "-DGGML_NATIVE=OFF", "-DGGML_OPENMP=OFF", "-DLLAMA_OPENSSL=OFF", "-DLLAMA_BUILD_TESTS=OFF", "-DLLAMA_BUILD_TOOLS=OFF", "-DLLAMA_BUILD_EXAMPLES=OFF", "-DLLAMA_BUILD_SERVER=OFF"
                       }
                   }
               }
@@ -469,14 +469,14 @@ jobs:
                   f.write(main_java.strip() + "\n")
           PYEOF
 
-      - name: Sync & Build Debug APK
+      - name: Sync & Build Release APK
         run: |
           npx cap sync android
           cd android
-          ./gradlew assembleDebug
+          ./gradlew assembleRelease
 
-      - name: Upload APK Artifact
+      - name: Upload Release APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Za-bye-Offline-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: Za-bye-Offline-Release-APK
+          path: android/app/build/outputs/apk/release/*.apk
