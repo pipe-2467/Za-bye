@@ -23,15 +23,21 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Setup Android SDK
+      - name: Setup Android SDK & NDK
         uses: android-actions/setup-android@v4
         with:
-          packages: 'platform-tools'
+          packages: 'platform-tools;cmake;3.22.1;ndk-bundle'
 
       - name: Install Pillow for app icon generation
         run: pip install pillow
 
-      - name: Install dependencies & Bundle wllama WASM locally
+      - name: Ensure llama.cpp source exists
+        run: |
+          if [ ! -d "llama.cpp" ] && [ ! -d "external/llama.cpp" ]; then
+            git clone --depth 1 https://github.com/ggml-org/llama.cpp.git llama.cpp
+          fi
+
+      - name: Install dependencies & Bundle wllama WASM fallback
         run: |
           npm install
           mkdir -p www/wllama
@@ -42,13 +48,14 @@ jobs:
           npx cap init "Za-bye" "com.pipe.zabye" --web-dir www
           npx cap add android
 
-      - name: Apply 6767.png Icon, Manifest & MainActivity Native TTS/File Fixes
+      - name: Apply 6767.png Icon, Manifest, llama.cpp NDK & MainActivity Fixes
         run: |
           cat << 'EOF' > apply_fixes.py
           import glob
           import os
           from PIL import Image
 
+          # 1. App Icon from 6767.png
           src_icon = "6767.png"
           if not os.path.exists(src_icon):
               raise FileNotFoundError("6767.png not found in repository root")
@@ -70,6 +77,7 @@ jobs:
               resized.save(os.path.join(out_dir, "ic_launcher_round.png"), "PNG")
               resized.save(os.path.join(out_dir, "ic_launcher_foreground.png"), "PNG")
 
+          # 2. Permissions in AndroidManifest.xml
           manifest_path = "android/app/src/main/AndroidManifest.xml"
           if os.path.exists(manifest_path):
               with open(manifest_path, "r", encoding="utf-8") as f:
@@ -85,13 +93,237 @@ jobs:
               with open(manifest_path, "w", encoding="utf-8") as f:
                   f.write(manifest)
 
+          # 3. Create CMakeLists.txt & native-lib.cpp for llama.cpp
+          llama_dir_candidates = ["llama.cpp", "external/llama.cpp"]
+          found_llama = next((d for d in llama_dir_candidates if os.path.isdir(d)), None)
+          if not found_llama:
+              raise FileNotFoundError("llama.cpp directory not found")
+
+          cpp_dir = "android/app/src/main/cpp"
+          os.makedirs(cpp_dir, exist_ok=True)
+          rel_llama = os.path.relpath(found_llama, cpp_dir).replace("\\", "/")
+
+          cmake_content = f"""cmake_minimum_required(VERSION 3.22.1)
+project("zabye_jni")
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_FLAGS_RELEASE "${{CMAKE_CXX_FLAGS_RELEASE}} -O3")
+
+set(LLAMA_CPP_DIR "${{CMAKE_CURRENT_SOURCE_DIR}}/{rel_llama}")
+
+set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
+set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
+set(LLAMA_OPENSSL OFF CACHE BOOL "" FORCE)
+set(LLAMA_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(LLAMA_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
+set(LLAMA_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+
+add_subdirectory("${{LLAMA_CPP_DIR}}" llama_build)
+
+add_library(
+    zabye_jni
+    SHARED
+    native-lib.cpp
+)
+
+target_link_libraries(
+    zabye_jni
+    llama
+    ggml
+    android
+    log
+)
+"""
+          with open(os.path.join(cpp_dir, "CMakeLists.txt"), "w", encoding="utf-8") as f:
+              f.write(cmake_content)
+
+          native_cpp = """#include <jni.h>
+#include <string>
+#include <vector>
+#include "llama.h"
+
+namespace {
+llama_model *g_model = nullptr;
+llama_context *g_ctx = nullptr;
+const llama_vocab *g_vocab = nullptr;
+
+void cleanup_engine() {
+    if (g_ctx) {
+        llama_free(g_ctx);
+        g_ctx = nullptr;
+    }
+    if (g_model) {
+        llama_model_free(g_model);
+        g_model = nullptr;
+    }
+    g_vocab = nullptr;
+}
+}
+
+extern "C"
+JNIEXPORT jboolean JNICALL
+Java_com_pipe_zabye_MainActivity_nativeLoadModel(
+    JNIEnv *env,
+    jobject /* thiz */,
+    jstring jModelPath,
+    jint nCtx,
+    jint nThreads
+) {
+    const char *path = env->GetStringUTFChars(jModelPath, nullptr);
+    if (!path) return JNI_FALSE;
+
+    cleanup_engine();
+    llama_backend_init();
+
+    llama_model_params mparams = llama_model_default_params();
+    mparams.use_mmap = true;
+
+    g_model = llama_model_load_from_file(path, mparams);
+    env->ReleaseStringUTFChars(jModelPath, path);
+
+    if (!g_model) return JNI_FALSE;
+    g_vocab = llama_model_get_vocab(g_model);
+
+    llama_context_params cparams = llama_context_default_params();
+    cparams.n_ctx = nCtx > 0 ? nCtx : 1024;
+    cparams.n_threads = nThreads > 0 ? nThreads : 4;
+    cparams.n_threads_batch = cparams.n_threads;
+
+    g_ctx = llama_init_from_model(g_model, cparams);
+    if (!g_ctx) {
+        cleanup_engine();
+        return JNI_FALSE;
+    }
+
+    return JNI_TRUE;
+}
+
+extern "C"
+JNIEXPORT jstring JNICALL
+Java_com_pipe_zabye_MainActivity_nativeGenerate(
+    JNIEnv *env,
+    jobject /* thiz */,
+    jstring jPrompt,
+    jint maxTokens,
+    jfloat temp,
+    jfloat repeatPenalty
+) {
+    if (!g_model || !g_ctx || !g_vocab) {
+        return env->NewStringUTF("");
+    }
+
+    const char *prompt_cstr = env->GetStringUTFChars(jPrompt, nullptr);
+    if (!prompt_cstr) return env->NewStringUTF("");
+    std::string prompt(prompt_cstr);
+    env->ReleaseStringUTFChars(jPrompt, prompt_cstr);
+
+    int n_prompt = -llama_tokenize(g_vocab, prompt.c_str(), (int32_t)prompt.size(), nullptr, 0, true, true);
+    if (n_prompt <= 0) return env->NewStringUTF("");
+
+    std::vector<llama_token> prompt_tokens(n_prompt);
+    if (llama_tokenize(g_vocab, prompt.c_str(), (int32_t)prompt.size(), prompt_tokens.data(), (int32_t)prompt_tokens.size(), true, true) < 0) {
+        return env->NewStringUTF("");
+    }
+
+    llama_memory_clear(llama_get_memory(g_ctx), true);
+
+    llama_batch batch = llama_batch_get_one(prompt_tokens.data(), (int32_t)prompt_tokens.size());
+    if (llama_decode(g_ctx, batch) != 0) {
+        return env->NewStringUTF("");
+    }
+
+    auto sparams = llama_sampler_chain_default_params();
+    llama_sampler *smpl = llama_sampler_chain_init(sparams);
+    llama_sampler_chain_add(smpl, llama_sampler_init_penalties(64, repeatPenalty > 0 ? repeatPenalty : 1.15f, 0.0f, 0.0f));
+    llama_sampler_chain_add(smpl, llama_sampler_init_top_k(20));
+    llama_sampler_chain_add(smpl, llama_sampler_init_top_p(0.85f, 1));
+    llama_sampler_chain_add(smpl, llama_sampler_init_temp(temp > 0 ? temp : 0.25f));
+    llama_sampler_chain_add(smpl, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
+
+    std::string out_text;
+    int limit = maxTokens > 0 ? maxTokens : 64;
+
+    for (int i = 0; i < limit; ++i) {
+        llama_token tok = llama_sampler_sample(smpl, g_ctx, -1);
+        if (llama_vocab_is_eog(g_vocab, tok)) {
+            break;
+        }
+
+        char piece[256];
+        int n_piece = llama_token_to_piece(g_vocab, tok, piece, sizeof(piece), 0, true);
+        if (n_piece > 0) {
+            out_text.append(piece, n_piece);
+            if (out_text.find("<|im_end|>") != std::string::npos || out_text.find("<|im_start|>") != std::string::npos) {
+                break;
+            }
+        }
+
+        llama_batch next_batch = llama_batch_get_one(&tok, 1);
+        if (llama_decode(g_ctx, next_batch) != 0) {
+            break;
+        }
+    }
+
+    llama_sampler_free(smpl);
+    return env->NewStringUTF(out_text.c_str());
+}
+
+extern "C"
+JNIEXPORT void JNICALL
+Java_com_pipe_zabye_MainActivity_nativeRelease(
+    JNIEnv * /* env */,
+    jobject /* thiz */
+) {
+    cleanup_engine();
+    llama_backend_free();
+}
+"""
+          with open(os.path.join(cpp_dir, "native-lib.cpp"), "w", encoding="utf-8") as f:
+              f.write(native_cpp)
+
+          gradle_path = "android/app/build.gradle"
+          if os.path.exists(gradle_path):
+              with open(gradle_path, "r", encoding="utf-8") as f:
+                  g_code = f.read()
+              if "externalNativeBuild" not in g_code and "android {" in g_code:
+                  ndk_block = """android {
+    defaultConfig {
+        ndk {
+            abiFilters "arm64-v8a"
+        }
+        externalNativeBuild {
+            cmake {
+                cppFlags "-std=c++17 -O3"
+                arguments "-DGGML_NATIVE=OFF", "-DGGML_OPENMP=OFF", "-DLLAMA_OPENSSL=OFF"
+            }
+        }
+    }
+    externalNativeBuild {
+        cmake {
+            path "src/main/cpp/CMakeLists.txt"
+            version "3.22.1"
+        }
+    }
+"""
+                  g_code = g_code.replace("android {", ndk_block, 1)
+                  with open(gradle_path, "w", encoding="utf-8") as f:
+                      f.write(g_code)
+
+          # 4. MainActivity.java Native TTS + File Chooser + llama.cpp Bridge
           java_files = glob.glob("android/app/src/main/**/MainActivity.java", recursive=True)
           if java_files:
               main_path = java_files[0]
               with open(main_path, "r", encoding="utf-8") as f:
                   code = f.read()
+
               if "AndroidTTS" not in code:
                   hook = """
+            static { System.loadLibrary("zabye_jni"); }
+
+            private native boolean nativeLoadModel(String modelPath, int nCtx, int nThreads);
+            private native String nativeGenerate(String prompt, int maxTokens, float temp, float repeatPenalty);
+            private native void nativeRelease();
+
             private android.speech.tts.TextToSpeech nativeTts;
             private boolean nativeTtsReady = false;
             private android.webkit.ValueCallback<android.net.Uri[]> filePathCallback;
@@ -141,6 +373,44 @@ jobs:
               }
             }
 
+            public class NativeLlmBridge {
+              @android.webkit.JavascriptInterface
+              public boolean isAvailable() {
+                return true;
+              }
+
+              @android.webkit.JavascriptInterface
+              public String saveModelBase64Chunk(String base64Chunk, boolean append) {
+                try {
+                  java.io.File outFile = new java.io.File(getFilesDir(), "zabye_active_model.gguf");
+                  byte[] data = android.util.Base64.decode(base64Chunk, android.util.Base64.DEFAULT);
+                  try (java.io.FileOutputStream out = new java.io.FileOutputStream(outFile, append)) {
+                    out.write(data);
+                  }
+                  return outFile.getAbsolutePath();
+                } catch (Exception e) {
+                  return "";
+                }
+              }
+
+              @android.webkit.JavascriptInterface
+              public String loadSavedModel(int nCtx, int nThreads) {
+                try {
+                  java.io.File outFile = new java.io.File(getFilesDir(), "zabye_active_model.gguf");
+                  if (!outFile.exists() || outFile.length() == 0) return "";
+                  boolean ok = nativeLoadModel(outFile.getAbsolutePath(), nCtx, nThreads);
+                  return ok ? outFile.getAbsolutePath() : "";
+                } catch (Exception e) {
+                  return "";
+                }
+              }
+
+              @android.webkit.JavascriptInterface
+              public String generate(String prompt, int maxTokens, float temp, float repeatPenalty) {
+                return nativeGenerate(prompt, maxTokens, temp, repeatPenalty);
+              }
+            }
+
             @Override
             public void onCreate(android.os.Bundle savedInstanceState) {
               super.onCreate(savedInstanceState);
@@ -151,6 +421,7 @@ jobs:
                 android.webkit.WebView wv = getBridge().getWebView();
                 wv.getSettings().setMediaPlaybackRequiresUserGesture(false);
                 wv.addJavascriptInterface(new NativeTtsBridge(), "AndroidTTS");
+                wv.addJavascriptInterface(new NativeLlmBridge(), "AndroidLLM");
                 wv.setWebChromeClient(new android.webkit.WebChromeClient() {
                   @Override
                   public void onPermissionRequest(final android.webkit.PermissionRequest request) {
@@ -179,6 +450,7 @@ jobs:
 
             @Override
             public void onDestroy() {
+              nativeRelease();
               if (nativeTts != null) {
                 nativeTts.stop();
                 nativeTts.shutdown();
