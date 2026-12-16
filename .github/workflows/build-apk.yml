@@ -107,6 +107,39 @@ jobs:
           if not found_llama:
               raise FileNotFoundError("llama.cpp directory not found")
 
+          mmap_cpp = os.path.join(found_llama, "src", "llama-mmap.cpp")
+          if os.path.exists(mmap_cpp):
+              with open(mmap_cpp, "r", encoding="utf-8") as f:
+                  mmap_src = f.read()
+              guard_snippet = """#include <sys/mman.h>
+          #ifndef POSIX_MADV_NORMAL
+          #define POSIX_MADV_NORMAL MADV_NORMAL
+          #endif
+          #ifndef POSIX_MADV_RANDOM
+          #define POSIX_MADV_RANDOM MADV_RANDOM
+          #endif
+          #ifndef POSIX_MADV_SEQUENTIAL
+          #define POSIX_MADV_SEQUENTIAL MADV_SEQUENTIAL
+          #endif
+          #ifndef POSIX_MADV_WILLNEED
+          #define POSIX_MADV_WILLNEED MADV_WILLNEED
+          #endif
+          #ifndef POSIX_MADV_DONTNEED
+          #define POSIX_MADV_DONTNEED MADV_DONTNEED
+          #endif
+          static inline int zabye_posix_madvise(void *addr, size_t len, int advice) {
+              return madvise(addr, len, advice);
+          }
+          #define posix_madvise zabye_posix_madvise
+          """
+              if "zabye_posix_madvise" not in mmap_src:
+                  if "#include <unistd.h>" in mmap_src:
+                      mmap_src = mmap_src.replace("#include <unistd.h>", "#include <unistd.h>\n" + guard_snippet, 1)
+                  else:
+                      mmap_src = guard_snippet + "\n" + mmap_src
+                  with open(mmap_cpp, "w", encoding="utf-8") as f:
+                      f.write(mmap_src)
+
           cpp_dir = "android/app/src/main/cpp"
           os.makedirs(cpp_dir, exist_ok=True)
           rel_llama = os.path.relpath(found_llama, cpp_dir).replace("\\", "/")
