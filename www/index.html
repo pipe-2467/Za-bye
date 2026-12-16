@@ -377,7 +377,7 @@
   <script type="module">
     import { Wllama } from './wllama/index.js';
 
-    const WELCOME_MESSAGE = 'สวัสดีครับ ,ผมคือ Za-bye ผู้ช่วย AI offline ของคุณที่ถูกสร้างโดยไปป์';
+    const WELCOME_MESSAGE = 'สวัสดีครับ ผมคือ Za-bye ผู้ช่วย AI ออฟไลน์ของคุณที่ถูกสร้างโดยไปป์';
 
     const SYSTEM_PROMPT = `คุณคือ "Za-bye" ผู้ช่วย AI ออฟไลน์เพศชาย สร้างโดย "ไปป์"
 กติกา:
@@ -402,6 +402,68 @@
     let state = loadState();
     let recognition = null;
     let isMicOn = false;
+
+    function sanitizeUiText(text) {
+      return String(text || '').replace(/llama\.cpp/gi, 'Za-bye Engine').trim();
+    }
+
+    function yieldFrame() {
+      return new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 16)));
+    }
+
+    function detectLanguageProfile(text) {
+      const letters = [...String(text || '')].filter((ch) => /\p{L}/u.test(ch));
+      if (letters.length === 0) {
+        return { nonEnglishRatio: 0, isNonEnglishDominant: false, lang: 'en', bcp47: 'en-US' };
+      }
+      const nonEnCount = letters.filter((ch) => !/[A-Za-z]/.test(ch)).length;
+      const nonEnglishRatio = nonEnCount / letters.length;
+      const isNonEnglishDominant = nonEnglishRatio >= 0.7;
+
+      let lang = 'en';
+      let bcp47 = 'en-US';
+      if (/[ก-๙]/.test(text)) {
+        lang = 'th';
+        bcp47 = 'th-TH';
+      } else if (/[\u3040-\u30ff]/.test(text)) {
+        lang = 'ja';
+        bcp47 = 'ja-JP';
+      } else if (/[\uac00-\ud7af]/.test(text)) {
+        lang = 'ko';
+        bcp47 = 'ko-KR';
+      } else if (/[\u4e00-\u9fff]/.test(text)) {
+        lang = 'zh';
+        bcp47 = 'zh-CN';
+      } else if (isNonEnglishDominant) {
+        lang = 'auto';
+        bcp47 = 'th-TH';
+      }
+
+      return { nonEnglishRatio, isNonEnglishDominant, lang, bcp47 };
+    }
+
+    async function translateText(text, sourceLang, targetLang) {
+      const clean = String(text || '').trim();
+      if (!clean || sourceLang === targetLang) return clean;
+      if (!navigator.onLine) return clean;
+      try {
+        const sl = sourceLang === 'auto' ? 'auto' : sourceLang;
+        const url =
+          'https://translate.googleapis.com/translate_a/single?client=gtx&sl=' +
+          encodeURIComponent(sl) +
+          '&tl=' +
+          encodeURIComponent(targetLang) +
+          '&dt=t&q=' +
+          encodeURIComponent(clean);
+        const res = await fetch(url);
+        if (!res.ok) return clean;
+        const data = await res.json();
+        const translated = (data?.[0] || []).map((item) => item?.[0] || '').join('');
+        return translated.trim() || clean;
+      } catch (_) {
+        return clean;
+      }
+    }
 
     function hasNativeLlm() {
       return !!(
@@ -439,20 +501,33 @@
           const pct = Math.min(100, Math.round((offset / total) * 100));
           statusText.textContent = `กำลังบันทึก ${file.name} ลงเครื่อง (${pct}%)...`;
         }
+        await yieldFrame();
       }
-      return window.AndroidLLM.loadSavedModel(1024, 4);
+      return await new Promise((resolve) => {
+        setTimeout(() => {
+          resolve(window.AndroidLLM.loadSavedModel(1024, 4));
+        }, 20);
+      });
     }
 
-    function pickThaiOrDefaultVoice() {
+    function pickVoiceForText(text, explicitBcp47) {
       const voices = window.speechSynthesis ? window.speechSynthesis.getVoices() : [];
-      return voices.find((v) => v.lang && v.lang.toLowerCase().startsWith("th")) || voices[0] || null;
+      const profile = detectLanguageProfile(text);
+      const targetCode = (explicitBcp47 || profile.bcp47 || 'en-US').toLowerCase();
+      const shortLang = targetCode.split('-')[0];
+      return (
+        voices.find((v) => v.lang && v.lang.toLowerCase() === targetCode) ||
+        voices.find((v) => v.lang && v.lang.toLowerCase().startsWith(shortLang)) ||
+        voices[0] ||
+        null
+      );
     }
 
     function formatForSpeech(text) {
-      return text.replace(/\s+/g, ',').replace(/,+/g, ',').trim();
+      return sanitizeUiText(text).replace(/\s+/g, ' ').trim();
     }
 
-    function speakPitch16(rawText) {
+    function speakPitch16(rawText, bcp47Override) {
       const statusEl = document.getElementById("call-status");
       const text = formatForSpeech(String(rawText || "").trim());
       if (!text) return;
@@ -475,8 +550,9 @@
 
       window.speechSynthesis.cancel();
       const utter = new SpeechSynthesisUtterance(text);
-      const voice = pickThaiOrDefaultVoice();
+      const voice = pickVoiceForText(text, bcp47Override);
       if (voice) utter.voice = voice;
+      utter.lang = bcp47Override || detectLanguageProfile(text).bcp47;
       utter.pitch = PITCH;
       utter.rate = 1.0;
 
@@ -494,7 +570,7 @@
     }
 
     window.testVoiceNow = () => {
-      speakPitch16("สวัสดีครับ ทดสอบเสียง Pitch 1.6");
+      speakPitch16("สวัสดีครับ ทดสอบเสียง Pitch 1.6", "th-TH");
     };
 
     window.triggerFilePicker = () => {
@@ -543,7 +619,7 @@
       const statusText = document.getElementById('model-status-text');
       pill.classList.remove('ready');
       pill.textContent = 'กำลังโหลดโมเดล...';
-      statusText.textContent = `กำลังเตรียม ${fileName}...`;
+      statusText.textContent = `กำลังเตรียม ${sanitizeUiText(fileName)}...`;
 
       try {
         if (hasNativeLlm()) {
@@ -552,14 +628,14 @@
             useNativeLlm = true;
             isModelLoaded = true;
             pill.classList.add('ready');
-            pill.textContent = 'พร้อมใช้งาน (llama.cpp)';
-            statusText.textContent = `พร้อมใช้งานออฟไลน์ (llama.cpp): ${fileName}`;
+            pill.textContent = 'พร้อมใช้งาน';
+            statusText.textContent = `พร้อมใช้งานออฟไลน์: ${sanitizeUiText(fileName)}`;
             document.getElementById('model-banner').style.display = 'none';
             if (announce) {
               const chat = getActiveChat();
               chat.messages.push({
                 role: 'assistant',
-                content: 'บันทึกไฟล์และโหลดด้วย llama.cpp เรียบร้อยแล้วครับ ครั้งต่อไปไม่ต้องเลือกซ้ำอีก'
+                content: 'บันทึกไฟล์และโหลดเรียบร้อยแล้วครับ ครั้งต่อไปไม่ต้องเลือกซ้ำอีก'
               });
               saveState();
               render();
@@ -578,7 +654,7 @@
           progressCallback: ({ loaded, total }) => {
             if (total > 0) {
               const pct = Math.round((loaded / total) * 100);
-              statusText.textContent = `กำลังโหลด ${fileName} (${pct}%)...`;
+              statusText.textContent = `กำลังโหลด ${sanitizeUiText(fileName)} (${pct}%)...`;
             }
           }
         };
@@ -591,7 +667,7 @@
         isModelLoaded = true;
         pill.classList.add('ready');
         pill.textContent = 'พร้อมใช้งานออฟไลน์';
-        statusText.textContent = `พร้อมใช้งานออฟไลน์ • บันทึกไว้แล้ว: ${fileName}`;
+        statusText.textContent = `พร้อมใช้งานออฟไลน์ • บันทึกไว้แล้ว: ${sanitizeUiText(fileName)}`;
         document.getElementById('model-banner').style.display = 'none';
 
         if (announce) {
@@ -606,20 +682,22 @@
       } catch (err) {
         isModelLoaded = false;
         pill.textContent = 'โหลดไม่สำเร็จ';
-        statusText.textContent = `โหลดโมเดลไม่สำเร็จ: ${err?.message || err}`;
+        statusText.textContent = `โหลดโมเดลไม่สำเร็จ: ${sanitizeUiText(err?.message || err)}`;
       }
     }
 
     (async () => {
       try {
         if (hasNativeLlm() && typeof window.AndroidLLM.loadSavedModel === "function") {
-          const loadedPath = window.AndroidLLM.loadSavedModel(1024, 4);
+          const loadedPath = await new Promise((resolve) => {
+            setTimeout(() => resolve(window.AndroidLLM.loadSavedModel(1024, 4)), 25);
+          });
           if (loadedPath) {
             useNativeLlm = true;
             isModelLoaded = true;
             const pill = document.getElementById('status-pill');
             pill.classList.add('ready');
-            pill.textContent = 'พร้อมใช้งาน (llama.cpp)';
+            pill.textContent = 'พร้อมใช้งาน';
             document.getElementById('model-banner').style.display = 'none';
             return;
           }
@@ -635,7 +713,15 @@
     function loadState() {
       try {
         const raw = JSON.parse(localStorage.getItem(STORAGE_KEY));
-        if (raw && Array.isArray(raw.chats) && raw.chats.length > 0) return raw;
+        if (raw && Array.isArray(raw.chats) && raw.chats.length > 0) {
+          raw.chats.forEach(c => {
+            c.title = sanitizeUiText(c.title);
+            (c.messages || []).forEach(m => {
+              m.content = sanitizeUiText(m.content);
+            });
+          });
+          return raw;
+        }
       } catch (_) {}
       const id = 'c_' + Date.now();
       return {
@@ -721,19 +807,19 @@
       render();
     };
 
-    function buildPrompt(chat) {
+    function buildPrompt(chat, promptUserText) {
       let prompt = `<|im_start|>system\n${SYSTEM_PROMPT}<|im_end|>\n`;
-      const recent = chat.messages.slice(-4);
+      const recent = chat.messages.slice(-5, -1);
       for (const m of recent) {
         const role = m.role === 'user' ? 'user' : 'assistant';
         prompt += `<|im_start|>${role}\n${m.content.trim()}<|im_end|>\n`;
       }
-      prompt += `<|im_start|>assistant\n`;
+      prompt += `<|im_start|>user\n${promptUserText.trim()}<|im_end|>\n<|im_start|>assistant\n`;
       return prompt;
     }
 
     function cleanModelReply(rawText) {
-      return String(rawText || '')
+      return sanitizeUiText(rawText)
         .replace(/<\|im_start\|>[\s\S]*$/g, '')
         .replace(/<\|im_end\|>/g, '')
         .replace(/<\|endoftext\|>/g, '')
@@ -743,47 +829,79 @@
     }
 
     async function computeFullReply(chat, userText) {
+      const langInfo = detectLanguageProfile(userText);
+      const shouldTranslateFlow = langInfo.isNonEnglishDominant;
+      const englishInput = shouldTranslateFlow
+        ? await translateText(userText, langInfo.lang, 'en')
+        : userText;
+
+      await yieldFrame();
+
       if (!isModelLoaded) {
-        return 'ยังไม่ได้โหลดไฟล์โมเดลครับ กรุณาเลือกไฟล์ก่อนนะครับ';
+        const fallbackMsg = shouldTranslateFlow
+          ? await translateText('Please select a model file first.', 'en', langInfo.lang === 'auto' ? 'th' : langInfo.lang)
+          : 'ยังไม่ได้โหลดไฟล์โมเดลครับ กรุณาเลือกไฟล์ก่อนนะครับ';
+        return { text: sanitizeUiText(fallbackMsg), bcp47: langInfo.bcp47 };
       }
 
-      const prompt = buildPrompt(chat);
+      const prompt = buildPrompt(chat, englishInput);
+      let englishReply = '';
+
       try {
         if (useNativeLlm && hasNativeLlm() && typeof window.AndroidLLM.generate === "function") {
-          const rawNative = window.AndroidLLM.generate(prompt, 72, 0.25, 1.15);
-          const cleanedNative = cleanModelReply(rawNative);
-          if (cleanedNative) return cleanedNative;
-          return `รับทราบครับ "${userText}" มีอะไรให้ผมช่วยเพิ่มไหมครับ`;
+          const rawNative = await new Promise((resolve) => {
+            setTimeout(() => {
+              resolve(window.AndroidLLM.generate(prompt, 72, 0.25, 1.15));
+            }, 20);
+          });
+          englishReply = cleanModelReply(rawNative);
+        } else if (wllama) {
+          const runPromise = wllama.createCompletion(prompt, {
+            nPredict: 56,
+            sampling: {
+              temp: 0.25,
+              top_k: 20,
+              top_p: 0.85,
+              penalty_repeat: 1.15
+            },
+            stopTokens: ['<|im_end|>', '<|endoftext|>', '<|im_start|>']
+          });
+
+          const timeoutPromise = new Promise((_, reject) =>
+            setTimeout(() => reject(new Error('หมดเวลาประมวลผล')), 45000)
+          );
+
+          const rawOutput = await Promise.race([runPromise, timeoutPromise]);
+          englishReply = cleanModelReply(rawOutput);
+        } else {
+          englishReply = 'Please select a model file first.';
         }
-
-        if (!wllama) return 'ยังไม่ได้โหลดไฟล์โมเดลครับ กรุณาเลือกไฟล์ก่อนนะครับ';
-
-        const runPromise = wllama.createCompletion(prompt, {
-          nPredict: 56,
-          sampling: {
-            temp: 0.25,
-            top_k: 20,
-            top_p: 0.85,
-            penalty_repeat: 1.15
-          },
-          stopTokens: ['<|im_end|>', '<|endoftext|>', '<|im_start|>']
-        });
-
-        const timeoutPromise = new Promise((_, reject) =>
-          setTimeout(() => reject(new Error('หมดเวลาประมวลผล')), 45000)
-        );
-
-        const rawOutput = await Promise.race([runPromise, timeoutPromise]);
-        const cleaned = cleanModelReply(rawOutput);
-
-        if (cleaned) return cleaned;
-        return `รับทราบครับ "${userText}" มีอะไรให้ผมช่วยเพิ่มไหมครับ`;
       } catch (err) {
-        return `ประมวลผลไม่สำเร็จครับ (${err?.message || err}) ลองพิมพ์สั้นๆ อีกครั้งนะครับ`;
+        englishReply = `Could not generate reply (${sanitizeUiText(err?.message || err)}). Please try again.`;
       }
+
+      if (!englishReply) {
+        englishReply = `Got it: "${englishInput}". How can I help you?`;
+      }
+
+      await yieldFrame();
+
+      let finalReply = englishReply;
+      if (shouldTranslateFlow) {
+        const targetLang = langInfo.lang === 'auto' ? 'th' : langInfo.lang;
+        finalReply = await translateText(englishReply, 'en', targetLang);
+        if (targetLang === 'th') {
+          finalReply = finalReply.replace(/\bฉัน\b/g, 'ผม');
+        }
+      }
+
+      return {
+        text: sanitizeUiText(finalReply) || '...',
+        bcp47: shouldTranslateFlow ? langInfo.bcp47 : 'en-US'
+      };
     }
 
-    function typeOutText(targetEl, fullText, delayMs = 15) {
+    function typeOutText(targetEl, fullText, delayMs = 12) {
       return new Promise(resolve => {
         targetEl.textContent = '';
         let i = 0;
@@ -873,8 +991,8 @@
       input.value = '';
 
       const chat = getActiveChat();
-      if (chat.messages.length <= 1) chat.title = text.slice(0, 20);
-      chat.messages.push({ role: 'user', content: text });
+      if (chat.messages.length <= 1) chat.title = sanitizeUiText(text.slice(0, 20));
+      chat.messages.push({ role: 'user', content: sanitizeUiText(text) });
       saveState();
       render();
 
@@ -883,19 +1001,21 @@
       row.className = 'row';
       const thinkEl = document.createElement('div');
       thinkEl.className = 'thinking-label';
-      thinkEl.textContent = 'Za-bye กำลังคิด...';
+      thinkEl.textContent = 'กำลังประมวลผล...';
       row.appendChild(thinkEl);
       box.appendChild(row);
       box.scrollTop = box.scrollHeight;
 
-      const finalReply = await computeFullReply(chat, text);
+      await yieldFrame();
+      const result = await computeFullReply(chat, text);
+      const finalReply = result.text;
 
       row.innerHTML = '';
       const bubble = document.createElement('div');
       bubble.className = 'bubble assistant';
       row.appendChild(bubble);
 
-      await typeOutText(bubble, finalReply, 15);
+      await typeOutText(bubble, finalReply, 12);
 
       chat.messages.push({ role: 'assistant', content: finalReply });
       saveState();
@@ -925,7 +1045,7 @@
       chat.messages.slice(-6).forEach(m => {
         const div = document.createElement('div');
         div.className = `bubble ${m.role}`;
-        div.textContent = m.content;
+        div.textContent = sanitizeUiText(m.content);
         log.appendChild(div);
       });
       log.scrollTop = log.scrollHeight;
@@ -940,11 +1060,13 @@
 
       isBusy = true;
       const chat = getActiveChat();
-      chat.messages.push({ role: 'user', content: text });
+      chat.messages.push({ role: 'user', content: sanitizeUiText(text) });
       const statusEl = document.getElementById('call-status');
-      statusEl.textContent = 'Za-bye กำลังคิด...';
+      statusEl.textContent = 'กำลังประมวลผล...';
 
-      const reply = await computeFullReply(chat, text);
+      await yieldFrame();
+      const result = await computeFullReply(chat, text);
+      const reply = result.text;
 
       chat.messages.push({ role: 'assistant', content: reply });
       saveState();
@@ -952,7 +1074,7 @@
       renderCallLog();
       isBusy = false;
 
-      speakPitch16(reply);
+      speakPitch16(reply, result.bcp47);
     };
 
     function render() {
@@ -961,7 +1083,7 @@
       state.chats.forEach(c => {
         const div = document.createElement('div');
         div.className = 'chat-item' + (c.id === state.activeId ? ' active' : '');
-        div.textContent = c.title;
+        div.textContent = sanitizeUiText(c.title);
         div.onclick = () => switchChat(c.id);
         list.appendChild(div);
       });
@@ -974,7 +1096,7 @@
         row.className = 'row';
         const b = document.createElement('div');
         b.className = `bubble ${m.role}`;
-        b.textContent = m.content;
+        b.textContent = sanitizeUiText(m.content);
         row.appendChild(b);
         box.appendChild(row);
       });
