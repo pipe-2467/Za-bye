@@ -3,73 +3,63 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Za-bye</title>
+  <title>Za-bye — Offline AI &amp; Live VTuber Avatar</title>
   <style>
     :root {
-      --bg: #212121;
-      --sidebar: #171717;
-      --surface: #2f2f2f;
-      --surface-hover: #3a3a3a;
-      --border: #383838;
-      --text: #ececec;
+      --bg: #0d1016;
+      --sidebar: #141820;
+      --surface: #1e2430;
+      --surface-hover: #293140;
+      --border: rgba(255, 255, 255, 0.1);
+      --text: #f4f4f5;
       --muted: #a1a1aa;
-      --accent: #10a37f;
+      --accent: #38bdf8;
       --danger: #ef4444;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
-    body {
-      font-family: system-ui, -apple-system, sans-serif;
+    html, body {
+      width: 100%;
+      height: 100dvh;
       background: var(--bg);
       color: var(--text);
-      height: 100dvh;
+      font-family: system-ui, -apple-system, sans-serif;
       display: flex;
       overflow: hidden;
       position: relative;
     }
 
-    /* Startup Loading Spinner */
-    #startup-loader {
+    /* Loading Spinner Overlay (ไม่เด้ง File Picker ตอนกำลังเช็กไฟล์) */
+    #boot-loader {
       position: fixed;
       inset: 0;
-      background: rgba(13, 16, 22, 0.94);
+      background: rgba(13, 16, 22, 0.92);
       backdrop-filter: blur(10px);
-      z-index: 100;
-      display: flex;
+      z-index: 80;
+      display: none;
       flex-direction: column;
       align-items: center;
       justify-content: center;
       gap: 14px;
-      transition: opacity 0.25s ease;
     }
-    #startup-loader.hidden {
-      opacity: 0;
-      pointer-events: none;
-    }
+    #boot-loader.active { display: flex; }
     .spinner {
       width: 44px;
       height: 44px;
       border: 4px solid rgba(255, 255, 255, 0.14);
-      border-top-color: #38bdf8;
+      border-top-color: var(--accent);
       border-radius: 50%;
-      animation: spin 0.85s linear infinite;
+      animation: spin 0.8s linear infinite;
     }
-    @keyframes spin {
-      to { transform: rotate(360deg); }
-    }
+    @keyframes spin { to { transform: rotate(360deg); } }
 
     #sidebar-backdrop {
       display: none;
       position: fixed;
       inset: 0;
-      background: rgba(0, 0, 0, 0.5);
-      z-index: 20;
-      opacity: 0;
-      transition: opacity 0.2s ease;
+      background: rgba(0, 0, 0, 0.55);
+      z-index: 25;
     }
-    #sidebar-backdrop.active {
-      display: block;
-      opacity: 1;
-    }
+    #sidebar-backdrop.active { display: block; }
 
     aside {
       width: 265px;
@@ -80,189 +70,111 @@
       padding: 12px;
       gap: 10px;
       position: fixed;
-      top: 0;
-      bottom: 0;
-      left: 0;
+      top: 0; bottom: 0; left: 0;
       transform: translateX(0);
       transition: transform 0.2s ease;
-      z-index: 30;
-      box-shadow: 4px 0 20px rgba(0, 0, 0, 0.45);
+      z-index: 35;
     }
-    aside.closed {
-      transform: translateX(-100%);
-      pointer-events: none;
-    }
+    aside.closed { transform: translateX(-100%); pointer-events: none; }
 
-    .side-top {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
+    .side-top { display: flex; gap: 8px; }
     .new-chat-btn {
-      flex: 1;
-      background: var(--surface);
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 9px 12px;
-      font-size: 0.86rem;
-      font-weight: 600;
-      cursor: pointer;
-      text-align: left;
+      flex: 1; background: var(--surface); color: var(--text);
+      border: 1px solid var(--border); border-radius: 10px;
+      padding: 9px 12px; font-size: 0.86rem; font-weight: 600; cursor: pointer; text-align: left;
     }
-    .new-chat-btn:hover { background: var(--surface-hover); }
-
     .close-side-btn {
-      width: 36px;
-      height: 36px;
-      display: grid;
-      place-items: center;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      font-size: 0.95rem;
-      cursor: pointer;
-      flex-shrink: 0;
+      width: 36px; height: 36px; background: var(--surface);
+      border: 1px solid var(--border); border-radius: 10px; cursor: pointer;
     }
-
-    .chat-list {
-      flex: 1;
-      overflow-y: auto;
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-    }
+    .chat-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
     .chat-item {
-      padding: 9px 10px;
-      border-radius: 8px;
-      font-size: 0.85rem;
-      color: var(--muted);
-      cursor: pointer;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
+      padding: 9px 10px; border-radius: 8px; font-size: 0.85rem; color: var(--muted);
+      cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
-    .chat-item:hover { background: var(--surface); color: var(--text); }
-    .chat-item.active { background: var(--surface); color: var(--text); font-weight: 600; }
+    .chat-item.active, .chat-item:hover { background: var(--surface); color: var(--text); }
+    .side-footer { border-top: 1px solid var(--border); padding-top: 10px; display: flex; flex-direction: column; gap: 6px; }
 
-    .side-footer {
-      border-top: 1px solid var(--border);
-      padding-top: 10px;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      font-size: 0.78rem;
-      color: var(--muted);
+    button, .btn-label {
+      background: var(--surface); color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 8px 10px; font-size: 0.82rem; font-weight: 600;
+      cursor: pointer; text-align: center;
     }
-    button {
-      background: var(--surface);
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 8px 10px;
-      font-size: 0.82rem;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    button:hover { background: var(--surface-hover); }
+    button:hover, .btn-label:hover { background: var(--surface-hover); }
     button.danger { background: #7f1d1d; border-color: #991b1b; }
     button.call-btn { background: #065f46; border-color: #047857; }
-    button.load-btn { background: #1d4ed8; border-color: #2563eb; }
+    button.load-btn, .btn-label.load-btn { background: #1d4ed8; border-color: #2563eb; }
 
-    .main {
-      width: 100%;
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      min-width: 0;
-    }
+    .main { width: 100%; flex: 1; display: flex; flex-direction: column; min-width: 0; }
     header {
-      height: 52px;
-      padding: 0 14px;
-      border-bottom: 1px solid var(--border);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      background: var(--bg);
+      height: 52px; padding: 0 14px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      background: #12161f;
     }
     .head-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
     .head-title { font-size: 0.95rem; font-weight: 700; white-space: nowrap; }
     .status-pill {
-      font-size: 0.72rem;
-      color: #fde68a;
-      background: #78350f;
-      padding: 2px 8px;
-      border-radius: 999px;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      max-width: 210px;
+      font-size: 0.72rem; color: #fde68a; background: #78350f;
+      padding: 2px 8px; border-radius: 999px; white-space: nowrap;
     }
-    .status-pill.ready {
-      color: #6ee7b7;
-      background: #064e3b;
-    }
+    .status-pill.ready { color: #6ee7b7; background: #064e3b; }
 
-    .model-banner {
-      background: #18181b;
-      border-bottom: 1px solid var(--border);
-      padding: 8px 14px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      font-size: 0.8rem;
-      color: var(--muted);
-    }
-
-    #messages {
+    .workspace {
       flex: 1;
-      overflow-y: auto;
-      padding: 20px 14px;
-      display: flex;
-      flex-direction: column;
-      gap: 16px;
+      display: grid;
+      grid-template-columns: minmax(280px, 420px) 1fr;
+      min-height: 0;
     }
-    .row {
-      max-width: 760px;
-      width: 100%;
-      margin: 0 auto;
-      display: flex;
-      flex-direction: column;
+    @media (max-width: 860px) {
+      .workspace { grid-template-columns: 1fr; grid-template-rows: 250px 1fr; }
     }
+
+    .avatar-pane {
+      background: radial-gradient(circle at 50% 34%, #252b38 0%, #151922 54%, #0c0f14 100%);
+      border-right: 1px solid var(--border);
+      display: flex; flex-direction: column; position: relative; min-height: 0;
+    }
+    .avatar-top-bar {
+      position: absolute; top: 8px; left: 8px; right: 8px; z-index: 5;
+      display: flex; justify-content: space-between; align-items: center; gap: 6px;
+      pointer-events: none;
+    }
+    .avatar-top-bar > * { pointer-events: auto; }
+    .mini-tag {
+      font-size: 0.7rem; padding: 3px 8px; border-radius: 999px;
+      background: rgba(0,0,0,0.6); border: 1px solid var(--border); color: #e4e4e7;
+    }
+    .canvas-wrap { flex: 1; position: relative; min-height: 0; touch-action: none; }
+    .canvas-wrap canvas { width: 100%; height: 100%; display: block; }
+
+    .emo-bar {
+      padding: 6px 8px; display: flex; gap: 4px; flex-wrap: wrap;
+      background: rgba(0,0,0,0.45); border-top: 1px solid var(--border);
+    }
+    .emo-chip {
+      padding: 4px 8px; border-radius: 999px; font-size: 0.7rem;
+      background: rgba(255,255,255,0.06); border: 1px solid var(--border); color: #d4d4d8;
+    }
+    .emo-chip.active { background: #f4f4f5; color: #09090b; }
+
+    .chat-pane { display: flex; flex-direction: column; min-height: 0; background: var(--bg); }
+    .model-banner {
+      background: #18181b; border-bottom: 1px solid var(--border);
+      padding: 7px 14px; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      font-size: 0.78rem; color: var(--muted);
+    }
+    #messages { flex: 1; overflow-y: auto; padding: 16px 14px; display: flex; flex-direction: column; gap: 14px; }
+    .row { max-width: 760px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; }
     .bubble {
-      padding: 11px 15px;
-      border-radius: 16px;
-      line-height: 1.6;
-      font-size: 0.94rem;
-      white-space: pre-wrap;
-      word-break: break-word;
+      padding: 10px 14px; border-radius: 16px; line-height: 1.6; font-size: 0.93rem;
+      white-space: pre-wrap; word-break: break-word;
     }
-    .bubble.user {
-      align-self: flex-end;
-      background: #2f2f2f;
-      border: 1px solid #444;
-      max-width: 80%;
-    }
-    .bubble.assistant {
-      align-self: flex-start;
-      background: transparent;
-      padding-left: 4px;
-      max-width: 100%;
-    }
-    .pulse-dots {
-      display: inline-flex;
-      gap: 5px;
-      padding: 6px 4px;
-      align-items: center;
-    }
+    .bubble.user { align-self: flex-end; background: #2f2f2f; border: 1px solid #444; max-width: 82%; }
+    .bubble.assistant { align-self: flex-start; background: transparent; padding-left: 4px; }
+
+    .pulse-dots { display: inline-flex; gap: 5px; padding: 6px 4px; }
     .pulse-dots span {
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      background: #6ee7b7;
-      opacity: 0.35;
+      width: 7px; height: 7px; border-radius: 50%; background: #6ee7b7; opacity: 0.35;
       animation: pulseDot 1.1s infinite ease-in-out;
     }
     .pulse-dots span:nth-child(2) { animation-delay: 0.2s; }
@@ -272,138 +184,63 @@
       40% { transform: scale(1.15); opacity: 1; }
     }
 
-    .composer-wrap {
-      padding: 10px 14px 16px;
-      background: var(--bg);
-    }
+    .composer-wrap { padding: 8px 14px 14px; background: var(--bg); }
     .composer {
-      max-width: 760px;
-      margin: 0 auto;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 20px;
-      padding: 8px 10px 8px 14px;
-      display: flex;
-      align-items: flex-end;
-      gap: 8px;
+      max-width: 760px; margin: 0 auto; background: var(--surface);
+      border: 1px solid var(--border); border-radius: 20px; padding: 7px 10px 7px 14px;
+      display: flex; align-items: flex-end; gap: 8px;
     }
     textarea {
-      flex: 1;
-      background: transparent;
-      border: none;
-      color: var(--text);
-      font-size: 0.94rem;
-      font-family: inherit;
-      resize: none;
-      max-height: 140px;
-      line-height: 1.45;
-      outline: none;
+      flex: 1; background: transparent; border: none; color: var(--text);
+      font-size: 0.93rem; resize: none; max-height: 120px; outline: none; font-family: inherit;
     }
-    .send-btn {
-      background: var(--text);
-      color: #171717;
-      border: none;
-      border-radius: 999px;
-      padding: 7px 14px;
-      font-weight: 700;
-    }
-    .send-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .send-btn { background: var(--text); color: #171717; border: none; border-radius: 999px; padding: 7px 14px; font-weight: 700; }
 
-    /* Call Modal: VTuber Face Stage Only (No chat log) */
+    /* Call Modal: โชว์ใบหน้าเต็มจอ + ซ่อนหน้าแชทตอนโทร */
     #call-modal {
-      display: none;
-      position: fixed;
-      inset: 0;
-      background: radial-gradient(circle at 50% 34%, #252b38 0%, #131720 58%, #0b0d12 100%);
-      z-index: 50;
-      flex-direction: column;
-      justify-content: space-between;
-      padding: 16px;
+      display: none; position: fixed; inset: 0;
+      background: radial-gradient(circle at 50% 34%, #252b38 0%, #151922 58%, #090c11 100%);
+      z-index: 60; flex-direction: column; justify-content: space-between; padding: 16px;
     }
     #call-modal.active { display: flex; }
-
-    .call-top {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      z-index: 2;
-    }
-    .call-pill {
-      background: rgba(0, 0, 0, 0.45);
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      border-radius: 999px;
-      padding: 6px 12px;
-      font-size: 0.8rem;
-      color: #6ee7b7;
-    }
-    .call-avatar-stage {
-      flex: 1;
-      position: relative;
-      min-height: 0;
-      border-radius: 28px;
-      overflow: hidden;
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      margin: 10px 0;
-      touch-action: none;
-    }
-    canvas#callAvatarCanvas {
-      width: 100%;
-      height: 100%;
-      display: block;
-    }
+    .call-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; z-index: 5; }
+    .call-stage { flex: 1; position: relative; min-height: 0; margin: 8px 0; border-radius: 24px; overflow: hidden; border: 1px solid var(--border); }
+    .call-stage canvas { width: 100%; height: 100%; display: block; }
     .call-caption {
-      position: absolute;
-      left: 12px;
-      right: 12px;
-      bottom: 12px;
-      background: rgba(10, 13, 19, 0.72);
-      backdrop-filter: blur(8px);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      border-radius: 16px;
-      padding: 9px 14px;
-      font-size: 0.88rem;
-      color: #f4f4f5;
-      text-align: center;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
+      position: absolute; left: 12px; right: 12px; bottom: 12px;
+      background: rgba(0,0,0,0.68); backdrop-filter: blur(8px);
+      border: 1px solid var(--border); border-radius: 14px;
+      padding: 8px 12px; font-size: 0.86rem; text-align: center; color: #f4f4f5;
     }
-    .call-bottom { display: flex; flex-direction: column; gap: 10px; z-index: 2; }
+    .call-bottom { display: flex; flex-direction: column; gap: 8px; }
     .call-input-row { display: flex; gap: 8px; }
     .call-input-row input {
-      flex: 1;
-      background: rgba(24, 28, 38, 0.92);
-      border: 1px solid var(--border);
-      color: var(--text);
-      border-radius: 12px;
-      padding: 10px 12px;
-      font-size: 0.92rem;
-      outline: none;
+      flex: 1; background: var(--surface); border: 1px solid var(--border);
+      color: var(--text); border-radius: 10px; padding: 8px 12px; font-size: 0.9rem;
     }
   </style>
 </head>
 <body>
-
-  <div id="startup-loader">
+  <div id="boot-loader" class="active">
     <div class="spinner"></div>
-    <div id="startup-loader-text" style="font-size:0.9rem;color:#e4e4e7;">กำลังตรวจสอบโมเดลในเครื่อง...</div>
+    <div id="boot-loader-text" style="font-size:0.88rem;color:#e4e4e7;">กำลังตรวจสอบโมเดลที่บันทึกไว้...</div>
   </div>
 
   <aside id="sidebar" class="closed">
     <div class="side-top">
       <button class="new-chat-btn" onclick="createNewChat()">+ แชทใหม่</button>
-      <button class="close-side-btn" onclick="closeSidebar()" aria-label="ปิดแถบด้านซ้าย">✕</button>
+      <button class="close-side-btn" onclick="closeSidebar()">✕</button>
     </div>
     <div class="chat-list" id="chat-list"></div>
     <div class="side-footer">
-      <button class="load-btn" onclick="triggerFilePicker()">เลือกไฟล์ (บันทึกถาวร)</button>
+      <button class="load-btn" onclick="triggerFilePicker()">เลือกไฟล์โมเดล (บันทึกถาวร)</button>
       <input type="file" id="gguf-input" accept="*/*" style="display:none" onchange="onSelectModelFile(event)" />
+      <label for="photoInput" class="btn-label">📷 อัปโหลดรูปจริง (Hybrid)</label>
+      <input id="photoInput" type="file" accept="image/*" style="display:none" />
       <button onclick="duplicateCurrentChat()">ทำซ้ำแชท</button>
       <button class="danger" onclick="deleteCurrentChat()">ลบแชท</button>
     </div>
   </aside>
-
   <div id="sidebar-backdrop" onclick="closeSidebar()"></div>
 
   <div class="main">
@@ -411,46 +248,70 @@
       <div class="head-left">
         <button onclick="openSidebar()">☰</button>
         <span class="head-title">Za-bye</span>
-        <span class="status-pill" id="status-pill">รอเลือกไฟล์</span>
+        <span class="status-pill" id="status-pill">กำลังตรวจสอบ...</span>
       </div>
-      <div>
+      <div style="display:flex;gap:6px;">
         <button class="call-btn" onclick="openCall()">โทรคุย</button>
       </div>
     </header>
 
-    <div class="model-banner" id="model-banner">
-      <span id="model-status-text">เลือกไฟล์ครั้งเดียว ระบบจะจำไว้ใช้ต่อโดยไม่ต้องเลือกใหม่</span>
-      <button class="load-btn" onclick="triggerFilePicker()">เลือกไฟล์</button>
-    </div>
+    <div class="workspace">
+      <section class="avatar-pane">
+        <div class="avatar-top-bar">
+          <span class="mini-tag" id="emoBadge">ปกติ (Neutral)</span>
+          <span class="mini-tag" id="visemeTag">MOUTH: X</span>
+        </div>
+        <div class="canvas-wrap" id="studioCanvasWrap">
+          <canvas id="studioCanvas"></canvas>
+        </div>
+        <div class="emo-bar" id="emoBar">
+          <button type="button" data-emo="neutral" class="emo-chip active">ปกติ</button>
+          <button type="button" data-emo="happy" class="emo-chip">ดีใจ</button>
+          <button type="button" data-emo="excited" class="emo-chip">ตื่นเต้น</button>
+          <button type="button" data-emo="thinking" class="emo-chip">ครุ่นคิด</button>
+          <button type="button" data-emo="shy" class="emo-chip">เขิน</button>
+          <button type="button" data-emo="surprised" class="emo-chip">ตกใจ</button>
+          <button type="button" data-emo="sad" class="emo-chip">เศร้า</button>
+          <button type="button" data-emo="angry" class="emo-chip">โกรธ</button>
+        </div>
+      </section>
 
-    <div id="messages"></div>
-
-    <div class="composer-wrap">
-      <div class="composer">
-        <textarea id="msg-input" rows="1" placeholder="พิมพ์คุยกับ Za-bye..."></textarea>
-        <button class="send-btn" id="send-btn" onclick="sendMessage()">ส่ง</button>
-      </div>
+      <section class="chat-pane">
+        <div class="model-banner" id="model-banner">
+          <span id="model-status-text">กำลังตรวจสอบโมเดลในเครื่อง...</span>
+          <button class="load-btn" onclick="triggerFilePicker()">เลือกไฟล์</button>
+        </div>
+        <div id="messages"></div>
+        <div class="composer-wrap">
+          <div class="composer">
+            <textarea id="msg-input" rows="1" placeholder="พิมพ์คุยกับ Za-bye..."></textarea>
+            <button class="send-btn" id="send-btn" onclick="sendMessage()">ส่ง</button>
+          </div>
+        </div>
+      </section>
     </div>
   </div>
 
+  <!-- Call Modal: หน้าแชทถูกซ่อนระหว่างโทร โชว์ใบหน้า Za-bye แบบเดียวกับสตูดิโอ -->
   <div id="call-modal">
-    <div class="call-top">
-      <div class="call-pill" id="call-status">พร้อมใช้งาน • Pitch 1.6</div>
-      <button onclick="testVoiceNow()">ทดสอบเสียง</button>
+    <div class="call-header">
+      <div>
+        <div style="font-weight:700;font-size:0.98rem;">กำลังโทรคุยกับ Za-bye</div>
+        <div id="call-status" style="font-size:0.78rem;color:#6ee7b7;">พร้อมใช้งาน • Pitch 1.6 คงที่</div>
+      </div>
+      <button class="danger" onclick="endCall()">จบการโทร</button>
     </div>
-
-    <div class="call-avatar-stage" id="callAvatarStage">
+    <div class="call-stage" id="callCanvasWrap">
       <canvas id="callAvatarCanvas"></canvas>
-      <div class="call-caption" id="call-caption">แตะหรือลากเพื่อหันสายตา Za-bye</div>
+      <div class="call-caption" id="call-caption">พร้อมรับฟังครับ</div>
     </div>
-
     <div class="call-bottom">
       <div class="call-input-row">
         <button id="mic-btn" onclick="toggleMic()">เปิดไมค์</button>
         <input type="text" id="call-input" placeholder="พูดไมค์หรือพิมพ์ข้อความในสาย..." onkeydown="if(event.key==='Enter') sendCallMessage()" />
         <button class="call-btn" onclick="sendCallMessage()">ส่ง</button>
       </div>
-      <button class="danger" style="width:100%;padding:13px;font-size:1rem;" onclick="endCall()">จบการโทร</button>
+      <button onclick="testVoiceNow()">ทดสอบเสียงพูด (Pitch 1.6)</button>
     </div>
   </div>
 
@@ -458,11 +319,7 @@
     import { Wllama } from './wllama/index.js';
 
     const WELCOME_MESSAGE = 'สวัสดีครับ ผมคือ Za-bye ผู้ช่วย AI ออฟไลน์ของคุณที่สร้างโดยไปป์';
-    const ZABYE_SYSTEM_CONTEXT = [
-      'You are Za-bye, a helpful offline assistant.',
-      'Answer directly in 1 short, clear sentence.',
-      'Do not invent random stories or unrelated topics.'
-    ].join(' ');
+    const ZABYE_SYSTEM_CONTEXT = 'You are Za-bye, a helpful offline assistant. Answer directly in 1 short, clear sentence.';
     const PITCH = 1.6;
     const STORAGE_KEY = 'zabye_chats_v7';
     const DB_NAME = 'ZabyeModelStore';
@@ -471,6 +328,29 @@
     const CONFIG_PATHS = {
       'single-thread/wllama.wasm': './wllama/single-thread/wllama.wasm',
       'multi-thread/wllama.wasm': './wllama/multi-thread/wllama.wasm',
+    };
+
+    const EMOTIONS = {
+      neutral:   { label: 'ปกติ (Neutral)',    browY: 0,    browTilt: 0.04,  smile: -0.04, eyeOpen: 0.90, blush: 0.16, tilt: 0.0 },
+      happy:     { label: 'ดีใจ (Happy)',      browY: -5,   browTilt: -0.08, smile: 0.72,  eyeOpen: 0.84, blush: 0.48, tilt: 0.04 },
+      excited:   { label: 'ตื่นเต้น (Excited)', browY: -9,   browTilt: -0.14, smile: 0.88,  eyeOpen: 1.05, blush: 0.56, tilt: -0.05 },
+      thinking:  { label: 'ครุ่นคิด (Think)',   browY: -2,   browTilt: 0.16,  smile: -0.10, eyeOpen: 0.78, blush: 0.18, tilt: 0.12 },
+      shy:       { label: 'เขิน (Shy)',        browY: -2,   browTilt: 0.18,  smile: 0.34,  eyeOpen: 0.72, blush: 0.82, tilt: 0.07 },
+      surprised: { label: 'ตกใจ (Surprised)',  browY: -13,  browTilt: 0.04,  smile: 0.06,  eyeOpen: 1.15, blush: 0.24, tilt: 0.02 },
+      sad:       { label: 'เศร้า (Sad)',       browY: -4,   browTilt: 0.25,  smile: -0.45, eyeOpen: 0.74, blush: 0.20, tilt: -0.06 },
+      angry:     { label: 'โกรธ (Angry)',      browY: 7,    browTilt: -0.26, smile: -0.32, eyeOpen: 0.78, blush: 0.36, tilt: -0.03 }
+    };
+
+    const SOUND_TO_MOUTH = {
+      X: { open: 0.06, width: 0.92, round: 0.0,  teeth: 0.12, tongue: 0.0,  tongueLift: 0.0,  press: 0.12 },
+      A: { open: 0.0,  width: 0.94, round: 0.08, teeth: 0.0,  tongue: 0.0,  tongueLift: 0.0,  press: 0.96 },
+      B: { open: 0.30, width: 1.24, round: 0.0,  teeth: 0.94, tongue: 0.48, tongueLift: 0.52, press: 0.0  },
+      C: { open: 0.56, width: 1.06, round: 0.06, teeth: 0.72, tongue: 0.62, tongueLift: 0.34, press: 0.0  },
+      D: { open: 0.94, width: 1.02, round: 0.10, teeth: 0.78, tongue: 0.88, tongueLift: 0.20, press: 0.0  },
+      E: { open: 0.58, width: 0.74, round: 0.66, teeth: 0.30, tongue: 0.42, tongueLift: 0.42, press: 0.0  },
+      F: { open: 0.38, width: 0.50, round: 0.98, teeth: 0.10, tongue: 0.24, tongueLift: 0.46, press: 0.0  },
+      G: { open: 0.20, width: 1.00, round: 0.08, teeth: 0.96, tongue: 0.25, tongueLift: 0.15, press: 0.48 },
+      H: { open: 0.62, width: 1.02, round: 0.06, teeth: 0.74, tongue: 0.92, tongueLift: 0.86, press: 0.0  }
     };
 
     let wllama = null;
@@ -482,533 +362,491 @@
     let isMicOn = false;
     let rememberedLang = 'en';
     let cbSeq = 0;
+    let currentEmo = 'neutral';
+    let userPhoto = null;
+    let lipTimer = null;
 
-    // Call Avatar State
-    const callCanvas = document.getElementById('callAvatarCanvas');
-    const callCtx = callCanvas.getContext('2d');
-    const callStage = document.getElementById('callAvatarStage');
-    let callW = 400, callH = 500;
-    let callSpeakingUntil = 0;
-    let callMouthPhase = 0;
-    let callMouthOpen = 0.04;
-    let callBlink = 0;
-    let callBlinkTimer = 2.4;
-    let callIsBlinking = false;
-    let callLookX = 0, callLookY = 0, callTargetLookX = 0, callTargetLookY = 0;
-    let callBreathPhase = 0;
+    const rig = {
+      lookX: 0, lookY: 0, targetLookX: 0, targetLookY: 0,
+      headX: 0, headY: 0, headRot: 0,
+      hairLagX: 0, hairLagY: 0, hairVelX: 0, hairVelY: 0,
+      blink: 0, blinkTimer: 2.2, isBlinking: false,
+      browY: 0, browTilt: 0.04, smile: -0.04, eyeOpen: 0.90, blush: 0.16, tilt: 0,
+      open: 0.06, width: 0.92, round: 0, teeth: 0.12, tongue: 0, tongueLift: 0, press: 0.12,
+      targetOpen: 0.06, targetWidth: 0.92, targetRound: 0, targetTeeth: 0.12, targetTongue: 0, targetTongueLift: 0, targetPress: 0.12,
+      breathPhase: 0, microPhase: 0, speaking: false
+    };
 
-    function resizeCallCanvas() {
-      const rect = callStage.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
-      callW = Math.max(240, rect.width);
-      callH = Math.max(280, rect.height);
-      callCanvas.width = Math.round(callW * dpr);
-      callCanvas.height = Math.round(callH * dpr);
-      callCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    function setLoader(active, msg) {
+      const el = document.getElementById('boot-loader');
+      const txt = document.getElementById('boot-loader-text');
+      if (txt && msg) txt.textContent = msg;
+      el.classList.toggle('active', !!active);
     }
-    window.addEventListener('resize', resizeCallCanvas);
 
-    function setCallLook(clientX, clientY) {
-      const r = callStage.getBoundingClientRect();
-      callTargetLookX = Math.max(-1, Math.min(1, ((clientX - r.left) / r.width - 0.5) * 2));
-      callTargetLookY = Math.max(-1, Math.min(1, ((clientY - r.top) / r.height - 0.5) * 2));
+    function setEmotion(key) {
+      if (!EMOTIONS[key]) return;
+      currentEmo = key;
+      document.getElementById('emoBadge').textContent = EMOTIONS[key].label;
+      document.querySelectorAll('#emoBar .emo-chip').forEach(b => {
+        b.classList.toggle('active', b.dataset.emo === key);
+      });
     }
-    callStage.addEventListener('pointermove', e => setCallLook(e.clientX, e.clientY));
-    callStage.addEventListener('pointerdown', e => setCallLook(e.clientX, e.clientY));
-    callStage.addEventListener('pointerleave', () => { callTargetLookX = 0; callTargetLookY = 0; });
 
-    function drawCallAvatar(dt) {
-      callBreathPhase += dt * 1.7;
-      const breath = Math.sin(callBreathPhase) * 3.0;
+    function detectEmotionFromText(text) {
+      const t = String(text || '').toLowerCase();
+      if (/เขิน|น่ารัก|หน้าแดง|shy|blush|cute/.test(t)) return 'shy';
+      if (/ตื่นเต้น|ว้าว|สุดยอด|excited|awesome|yay/.test(t)) return 'excited';
+      if (/ดีใจ|ขอบคุณ|ยินดี|happy|great|love/.test(t)) return 'happy';
+      if (/คิด|สงสัย|ทำไม|think|why|hmm/.test(t)) return 'thinking';
+      if (/ตกใจ|จริงเหรอ|whoa|omg|surprise/.test(t)) return 'surprised';
+      if (/เศร้า|เสียใจ|เหนื่อย|sad|cry|tired/.test(t)) return 'sad';
+      if (/โกรธ|หงุดหงิด|angry|mad|stop/.test(t)) return 'angry';
+      return 'neutral';
+    }
 
-      if (!callIsBlinking) {
-        callBlinkTimer -= dt;
-        if (callBlinkTimer <= 0) callIsBlinking = true;
-      } else {
-        callBlink += dt * 11;
-        if (callBlink >= 1) {
-          callBlink = 1;
-          callIsBlinking = false;
-          callBlinkTimer = 2.2 + Math.random() * 3.2;
+    document.querySelectorAll('#emoBar .emo-chip').forEach(btn => {
+      btn.addEventListener('click', () => setEmotion(btn.dataset.emo));
+    });
+
+    function applyMouthCode(code) {
+      const m = SOUND_TO_MOUTH[code] || SOUND_TO_MOUTH.X;
+      rig.targetOpen = m.open;
+      rig.targetWidth = m.width;
+      rig.targetRound = m.round;
+      rig.targetTeeth = m.teeth;
+      rig.targetTongue = m.tongue;
+      rig.targetTongueLift = m.tongueLift;
+      rig.targetPress = m.press;
+      const tag = document.getElementById('visemeTag');
+      if (tag) tag.textContent = `MOUTH: ${code}`;
+    }
+
+    // แก้การอ่านออกเสียง: ตัดเว้นวรรคด้านหน้า และไม่เติม "," หน้า "ๆ" (เช่น "อร่อย ๆ" -> "อร่อยๆ")
+    function formatForSpeech(rawText) {
+      let s = String(rawText || '').trim();
+      if (!s) return '';
+      s = s.replace(/\s+ๆ/g, 'ๆ');
+      const isEnglish = /[A-Za-z]/.test(s) && !/[ก-๙]/.test(s);
+      if (isEnglish) {
+        return s.replace(/\s+/g, ' ').trim();
+      }
+      return s.replace(/\s+/g, ',').replace(/,+/g, ',').replace(/^,+|,+$/g, '').trim();
+    }
+
+    function startSpeechLipSync(text) {
+      stopSpeechLipSync();
+      rig.speaking = true;
+      setEmotion(detectEmotionFromText(text));
+      const codes = ['B', 'D', 'C', 'E', 'H', 'F', 'G', 'A', 'D', 'C'];
+      let i = 0;
+      const tick = () => {
+        if (!rig.speaking) return;
+        applyMouthCode(codes[i % codes.length]);
+        i++;
+        lipTimer = setTimeout(tick, 115);
+      };
+      tick();
+    }
+
+    function stopSpeechLipSync() {
+      rig.speaking = false;
+      if (lipTimer) { clearTimeout(lipTimer); lipTimer = null; }
+      applyMouthCode('X');
+    }
+
+    // --- Canvas Renderer (ใช้ร่วมกันทั้ง Studio และ Call Modal) ---
+    function drawEye(ctx, cx, cy, side, s) {
+      const ew = 36 * s;
+      const openFactor = Math.max(0.02, rig.eyeOpen * (1 - rig.blink));
+      const eh = 15 * s * openFactor;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(-ew, 1.5 * s);
+      ctx.quadraticCurveTo(0, -eh * 1.12, ew, -1.2 * s);
+      ctx.quadraticCurveTo(0, eh * 0.96, -ew, 1.5 * s);
+      ctx.closePath();
+      ctx.clip();
+
+      const sGrad = ctx.createLinearGradient(0, -eh, 0, eh);
+      sGrad.addColorStop(0, '#cfd4dd');
+      sGrad.addColorStop(0.45, '#f8f9fb');
+      sGrad.addColorStop(1, '#dfd6d4');
+      ctx.fillStyle = sGrad;
+      ctx.fillRect(-ew - 6, -eh - 6, ew * 2 + 12, eh * 2 + 12);
+
+      const ix = rig.lookX * 8.5 * s;
+      const iy = rig.lookY * 4.5 * s + 0.6 * s;
+      const ir = 11.8 * s;
+      const iGrad = ctx.createRadialGradient(ix, iy, 1.5 * s, ix, iy, ir);
+      iGrad.addColorStop(0, '#0f0e10');
+      iGrad.addColorStop(0.45, '#2a2426');
+      iGrad.addColorStop(1, '#110e10');
+      ctx.fillStyle = iGrad;
+      ctx.beginPath();
+      ctx.arc(ix, iy, ir, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#060507';
+      ctx.beginPath();
+      ctx.arc(ix, iy, ir * 0.44, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = 'rgba(255,255,255,0.96)';
+      ctx.beginPath();
+      ctx.ellipse(ix - 3.6 * s, iy - 3.8 * s, 3.3 * s, 2.1 * s, -0.35, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.strokeStyle = '#151214';
+      ctx.lineWidth = Math.max(1.5, 3.2 * s);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-ew, 1.5 * s);
+      ctx.quadraticCurveTo(0, -eh * 1.15, ew, -1.2 * s);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawMouth(ctx, cx, cy, s) {
+      const open = rig.open;
+      const wScale = rig.width * (1 - rig.round * 0.26) * (1 + Math.max(0, rig.smile) * 0.14);
+      const w = 29 * s * wScale;
+      const h = Math.max(1.4, open * 22 * s);
+      const smileOff = rig.smile * 7.2 * s;
+      const pressOff = rig.press * 2.6 * s;
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      if (open > 0.05) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(-w, -smileOff * 0.35);
+        ctx.quadraticCurveTo(0, -h * 0.54 - smileOff * 0.45, w, -smileOff * 0.35);
+        ctx.quadraticCurveTo(0, h * 0.98 + pressOff, -w, -smileOff * 0.35);
+        ctx.closePath();
+        ctx.fillStyle = '#24070c';
+        ctx.fill();
+        ctx.clip();
+
+        if (rig.teeth > 0.08) {
+          const utH = Math.min(h * 0.52, 9.6 * s * rig.teeth);
+          ctx.fillStyle = '#f7f3ef';
+          ctx.fillRect(-w * 0.85, -h * 0.54, w * 1.7, utH);
         }
+        if (rig.tongue > 0.08 || rig.tongueLift > 0.08) {
+          const liftY = h * (0.86 - rig.tongueLift * 0.64);
+          ctx.fillStyle = '#d47472';
+          ctx.beginPath();
+          ctx.moveTo(-w * 0.7, h * 0.98);
+          ctx.quadraticCurveTo(0, liftY - 6 * s, w * 0.7, h * 0.98);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
       }
-      if (!callIsBlinking && callBlink > 0) callBlink = Math.max(0, callBlink - dt * 9);
+      ctx.strokeStyle = '#b4746b';
+      ctx.lineWidth = Math.max(2, 3.2 * s);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-w, -smileOff * 0.35);
+      ctx.quadraticCurveTo(0, -h * 0.54 - smileOff * 0.45, w, -smileOff * 0.35);
+      ctx.stroke();
+      ctx.restore();
+    }
 
-      const sm = 1 - Math.exp(-dt * 11);
-      callLookX += (callTargetLookX - callLookX) * sm;
-      callLookY += (callTargetLookY - callLookY) * sm;
-
-      const isSpeaking = performance.now() < callSpeakingUntil;
-      let targetOpen = 0.04;
-      if (isSpeaking) {
-        callMouthPhase += dt * 16;
-        targetOpen = 0.25 + Math.abs(Math.sin(callMouthPhase) * Math.cos(callMouthPhase * 0.43)) * 0.72;
+    function renderAvatarOnCanvas(canvasEl, breath) {
+      const wrap = canvasEl.parentElement;
+      if (!wrap) return;
+      const rect = wrap.getBoundingClientRect();
+      const w = Math.max(200, rect.width);
+      const h = Math.max(180, rect.height);
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      if (canvasEl.width !== Math.round(w * dpr) || canvasEl.height !== Math.round(h * dpr)) {
+        canvasEl.width = Math.round(w * dpr);
+        canvasEl.height = Math.round(h * dpr);
       }
-      callMouthOpen += (targetOpen - callMouthOpen) * (1 - Math.exp(-dt * 22));
+      const ctx = canvasEl.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
 
-      const s = Math.min(callW / 430, callH / 560);
-      const cx = callW * 0.5;
-      const cy = callH * 0.52;
+      if (userPhoto) {
+        const aspect = userPhoto.width / userPhoto.height;
+        const vAspect = w / h;
+        let dw = w, dh = h;
+        if (aspect > vAspect) dh = w / aspect; else dw = h * aspect;
+        const ox = (w - dw) * 0.5 + rig.headX * 0.4;
+        const oy = (h - dh) * 0.5 + rig.headY * 0.3 + breath * 0.5;
+        ctx.drawImage(userPhoto, ox, oy, dw, dh);
+        const rs = Math.min(dw, dh) / 420;
+        drawEye(ctx, ox + dw * 0.5 - dw * 0.09, oy + dh * 0.43, -1, rs * 0.85);
+        drawEye(ctx, ox + dw * 0.5 + dw * 0.09, oy + dh * 0.43, 1, rs * 0.85);
+        drawMouth(ctx, ox + dw * 0.5, oy + dh * 0.61, rs);
+        return;
+      }
 
-      callCtx.clearRect(0, 0, callW, callH);
-      callCtx.save();
-      callCtx.translate(cx, cy);
-      callCtx.scale(s, s);
+      const s = Math.min(w / 430, h / 560);
+      ctx.save();
+      ctx.translate(w * 0.5, h * 0.53);
+      ctx.scale(s, s);
 
-      // Shoulders
-      const sg = callCtx.createLinearGradient(-170, 200, 170, 440);
-      sg.addColorStop(0, '#2a303c');
-      sg.addColorStop(1, '#0b0e14');
-      callCtx.fillStyle = sg;
-      callCtx.beginPath();
-      callCtx.moveTo(-320, 440);
-      callCtx.quadraticCurveTo(-240, 235, -110, 214);
-      callCtx.quadraticCurveTo(0, 274, 110, 214);
-      callCtx.quadraticCurveTo(240, 235, 320, 440);
-      callCtx.closePath();
-      callCtx.fill();
+      // Shoulders & neck
+      ctx.fillStyle = '#181c24';
+      ctx.beginPath();
+      ctx.moveTo(-290, 460);
+      ctx.quadraticCurveTo(-120, 224, 0, 286);
+      ctx.quadraticCurveTo(120, 224, 290, 460);
+      ctx.closePath();
+      ctx.fill();
 
-      // Neck
-      const ng = callCtx.createLinearGradient(-56, 140, 56, 250);
-      ng.addColorStop(0, '#c6998c');
-      ng.addColorStop(0.5, '#f4d9ce');
-      ng.addColorStop(1, '#c49689');
-      callCtx.fillStyle = ng;
-      callCtx.beginPath();
-      callCtx.moveTo(-52, -30);
-      callCtx.lineTo(52, -30);
-      callCtx.lineTo(104, 255);
-      callCtx.lineTo(-104, 255);
-      callCtx.closePath();
-      callCtx.fill();
+      ctx.fillStyle = '#ebd0c4';
+      ctx.fillRect(-54, 150, 108, 120);
 
-      // Head + Hair group
-      callCtx.save();
-      callCtx.translate(callLookX * 10, 130 + callLookY * 6 + breath * 0.3);
-      callCtx.rotate(-callLookX * 0.05);
-      callCtx.translate(0, -130);
+      // Head
+      ctx.save();
+      ctx.translate(rig.headX * 0.65, 138 + rig.headY * 0.45 + breath * 0.25);
+      ctx.rotate(rig.headRot);
+      ctx.translate(0, -138);
 
-      // Back Hair
-      const bhg = callCtx.createLinearGradient(0, -250, 0, 220);
-      bhg.addColorStop(0, '#2e2628');
-      bhg.addColorStop(1, '#0b090c');
-      callCtx.fillStyle = bhg;
-      callCtx.beginPath();
-      callCtx.moveTo(-162, -62);
-      callCtx.quadraticCurveTo(-188, -242, 0, -250);
-      callCtx.quadraticCurveTo(188, -242, 162, -62);
-      callCtx.lineTo(184, 175);
-      callCtx.lineTo(126, 152);
-      callCtx.lineTo(-126, 152);
-      callCtx.lineTo(-184, 175);
-      callCtx.closePath();
-      callCtx.fill();
+      // Back hair
+      ctx.save();
+      ctx.translate(rig.hairLagX * 0.5, rig.hairLagY * 0.5);
+      ctx.fillStyle = '#151113';
+      ctx.beginPath();
+      ctx.moveTo(-168, -68);
+      ctx.quadraticCurveTo(0, -256, 168, -68);
+      ctx.lineTo(188, 195);
+      ctx.lineTo(-188, 195);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
 
       // Face
-      const skin = callCtx.createLinearGradient(-120, -130, 120, 165);
-      skin.addColorStop(0, '#e3b8ab');
-      skin.addColorStop(0.55, '#f7e1d6');
-      skin.addColorStop(1, '#dcaea2');
-      callCtx.fillStyle = skin;
-      callCtx.beginPath();
-      callCtx.moveTo(-118, -92);
-      callCtx.bezierCurveTo(-124, 34, -98, 114, -38, 166);
-      callCtx.quadraticCurveTo(0, 194, 38, 166);
-      callCtx.bezierCurveTo(98, 114, 124, 34, 118, -92);
-      callCtx.quadraticCurveTo(0, -190, -118, -92);
-      callCtx.closePath();
-      callCtx.fill();
+      ctx.fillStyle = '#f5ddd3';
+      ctx.beginPath();
+      ctx.moveTo(-122, -96);
+      ctx.bezierCurveTo(-130, 34, -102, 114, -40, 168);
+      ctx.quadraticCurveTo(0, 198, 40, 168);
+      ctx.bezierCurveTo(102, 114, 130, 34, 122, -96);
+      ctx.quadraticCurveTo(0, -196, -122, -96);
+      ctx.closePath();
+      ctx.fill();
 
       // Blush
-      [-70, 70].forEach(bx => {
-        const bg = callCtx.createRadialGradient(bx, 34, 2, bx, 34, 38);
-        bg.addColorStop(0, 'rgba(224, 118, 122, 0.34)');
+      [-74, 74].forEach(bx => {
+        const bg = ctx.createRadialGradient(bx, 34, 2, bx, 34, 42);
+        bg.addColorStop(0, `rgba(224, 118, 122, ${rig.blush * 0.48})`);
         bg.addColorStop(1, 'rgba(224, 118, 122, 0)');
-        callCtx.fillStyle = bg;
-        callCtx.beginPath();
-        callCtx.arc(bx, 34, 38, 0, Math.PI * 2);
-        callCtx.fill();
+        ctx.fillStyle = bg;
+        ctx.beginPath();
+        ctx.arc(bx, 34, 42, 0, Math.PI * 2);
+        ctx.fill();
       });
 
-      // Eyes
-      const openFactor = Math.max(0.03, 0.9 * (1 - callBlink));
-      [-48, 48].forEach((ex, idx) => {
-        const side = idx === 0 ? -1 : 1;
-        const ew = 33, eh = 14 * openFactor;
-        callCtx.save();
-        callCtx.translate(ex, 4);
-
-        callCtx.beginPath();
-        callCtx.moveTo(-ew, 1);
-        callCtx.quadraticCurveTo(0, -eh * 1.15, ew, -1);
-        callCtx.quadraticCurveTo(0, eh * 0.95, -ew, 1);
-        callCtx.closePath();
-        callCtx.fillStyle = '#f8fafc';
-        callCtx.fill();
-
-        callCtx.save();
-        callCtx.clip();
-        const ix = callLookX * 8;
-        const iy = callLookY * 4;
-        callCtx.fillStyle = '#1f2937';
-        callCtx.beginPath();
-        callCtx.arc(ix, iy, 11, 0, Math.PI * 2);
-        callCtx.fill();
-        callCtx.fillStyle = '#09090b';
-        callCtx.beginPath();
-        callCtx.arc(ix, iy, 5, 0, Math.PI * 2);
-        callCtx.fill();
-        callCtx.fillStyle = 'rgba(255,255,255,0.95)';
-        callCtx.beginPath();
-        callCtx.arc(ix - 3.5, iy - 3.8, 3.2, 0, Math.PI * 2);
-        callCtx.fill();
-        callCtx.restore();
-
-        callCtx.strokeStyle = '#141216';
-        callCtx.lineWidth = 3.2;
-        callCtx.lineCap = 'round';
-        callCtx.beginPath();
-        callCtx.moveTo(-ew, 1);
-        callCtx.quadraticCurveTo(0, -eh * 1.15, ew, -1);
-        callCtx.stroke();
-
-        // Eyebrow
-        callCtx.strokeStyle = '#1f1a1c';
-        callCtx.lineWidth = 3.4;
-        callCtx.beginPath();
-        callCtx.moveTo(-side * 30, -28);
-        callCtx.quadraticCurveTo(0, -35, side * 30, -26);
-        callCtx.stroke();
-        callCtx.restore();
+      // Brows
+      [-1, 1].forEach(side => {
+        ctx.save();
+        ctx.translate(side * 50, -30 + rig.browY);
+        ctx.rotate(side * rig.browTilt);
+        ctx.fillStyle = '#1c1618';
+        ctx.fillRect(-34, -2, 68, 5);
+        ctx.restore();
       });
 
-      // Mouth (Lip-Sync)
-      const mw = 25 + callMouthOpen * 4;
-      const mh = 2 + callMouthOpen * 18;
-      callCtx.save();
-      callCtx.translate(0, 108);
-      if (callMouthOpen > 0.08) {
-        callCtx.fillStyle = '#4c0d16';
-        callCtx.beginPath();
-        callCtx.moveTo(-mw, 0);
-        callCtx.quadraticCurveTo(0, -mh * 0.45, mw, 0);
-        callCtx.quadraticCurveTo(0, mh * 1.05, -mw, 0);
-        callCtx.closePath();
-        callCtx.fill();
+      drawEye(ctx, -50, 2, -1, 1.0);
+      drawEye(ctx, 50, 2, 1, 1.0);
+      drawMouth(ctx, 0, 108, 1.0);
 
-        callCtx.fillStyle = '#f8fafc';
-        callCtx.fillRect(-mw * 0.65, -mh * 0.35, mw * 1.3, Math.min(6, mh * 0.35));
+      // Front bangs
+      ctx.save();
+      ctx.translate(rig.hairLagX, rig.hairLagY);
+      ctx.fillStyle = '#191416';
+      ctx.beginPath();
+      ctx.moveTo(-166, -24);
+      ctx.bezierCurveTo(-188, -245, 188, -245, 168, -18);
+      ctx.lineTo(124, 105);
+      ctx.lineTo(68, 66);
+      ctx.lineTo(0, -45);
+      ctx.lineTo(-68, 78);
+      ctx.lineTo(-124, 105);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
 
-        callCtx.fillStyle = '#d47b7b';
-        callCtx.beginPath();
-        callCtx.ellipse(0, mh * 0.68, mw * 0.48, mh * 0.32, 0, 0, Math.PI * 2);
-        callCtx.fill();
-      }
-      callCtx.strokeStyle = '#9c5a56';
-      callCtx.lineWidth = 3.2;
-      callCtx.lineCap = 'round';
-      callCtx.beginPath();
-      callCtx.moveTo(-mw, 0);
-      callCtx.quadraticCurveTo(0, 5 + callMouthOpen * 4, mw, 0);
-      callCtx.stroke();
-      callCtx.restore();
-
-      // Front Bangs
-      const hg = callCtx.createLinearGradient(-140, -230, 140, 100);
-      hg.addColorStop(0, '#3a3033');
-      hg.addColorStop(1, '#110d10');
-      callCtx.fillStyle = hg;
-      callCtx.beginPath();
-      callCtx.moveTo(-156, -24);
-      callCtx.bezierCurveTo(-176, -235, -20, -262, 16, -240);
-      callCtx.bezierCurveTo(122, -254, 184, -190, 156, -20);
-      callCtx.lineTo(132, 84);
-      callCtx.lineTo(106, 28);
-      callCtx.lineTo(74, 88);
-      callCtx.lineTo(42, 22);
-      callCtx.lineTo(6, 72);
-      callCtx.lineTo(-28, 18);
-      callCtx.lineTo(-68, 92);
-      callCtx.lineTo(-104, 24);
-      callCtx.lineTo(-136, 94);
-      callCtx.closePath();
-      callCtx.fill();
-
-      callCtx.restore();
-      callCtx.restore();
+      ctx.restore();
+      ctx.restore();
     }
 
-    let lastCallFrame = performance.now();
-    function callLoop(now) {
-      const dt = Math.min(0.05, (now - lastCallFrame) / 1000);
-      lastCallFrame = now;
+    let lastFrame = performance.now();
+    function loop(now) {
+      const dt = Math.min(0.05, (now - lastFrame) / 1000);
+      lastFrame = now;
+
+      rig.microPhase += dt;
+      if (!rig.speaking && Math.random() < dt * 0.35) {
+        rig.targetLookX = (Math.random() - 0.5) * 0.7;
+        rig.targetLookY = (Math.random() - 0.5) * 0.4;
+      }
+
+      if (!rig.isBlinking) {
+        rig.blinkTimer -= dt;
+        if (rig.blinkTimer <= 0) rig.isBlinking = true;
+      } else {
+        rig.blink += dt * 11;
+        if (rig.blink >= 1) {
+          rig.blink = 1;
+          rig.isBlinking = false;
+          rig.blinkTimer = 2.0 + Math.random() * 3.0;
+        }
+      }
+      if (!rig.isBlinking && rig.blink > 0) rig.blink = Math.max(0, rig.blink - dt * 9);
+
+      const sm = 1 - Math.exp(-dt * 11);
+      rig.lookX += (rig.targetLookX - rig.lookX) * sm;
+      rig.lookY += (rig.targetLookY - rig.lookY) * sm;
+
+      const em = EMOTIONS[currentEmo];
+      rig.browY += (em.browY - rig.browY) * sm;
+      rig.browTilt += (em.browTilt - rig.browTilt) * sm;
+      rig.smile += (em.smile - rig.smile) * sm;
+      rig.eyeOpen += (em.eyeOpen - rig.eyeOpen) * sm;
+      rig.blush += (em.blush - rig.blush) * sm;
+      rig.tilt += (em.tilt - rig.tilt) * sm;
+
+      const vs = 1 - Math.exp(-dt * 22);
+      rig.open += (rig.targetOpen - rig.open) * vs;
+      rig.width += (rig.targetWidth - rig.width) * vs;
+      rig.round += (rig.targetRound - rig.round) * vs;
+      rig.teeth += (rig.targetTeeth - rig.teeth) * vs;
+      rig.tongue += (rig.targetTongue - rig.tongue) * vs;
+      rig.tongueLift += (rig.targetTongueLift - rig.tongueLift) * vs;
+      rig.press += (rig.targetPress - rig.press) * vs;
+
+      rig.breathPhase += dt * 1.7;
+      const breath = Math.sin(rig.breathPhase) * 3.2;
+      const nod = rig.speaking ? Math.sin(rig.microPhase * 7.5) * 0.045 : 0;
+      const tHeadX = rig.lookX * 12;
+      const tHeadY = rig.lookY * 8 + breath * 0.35;
+      const tHeadRot = -rig.lookX * 0.055 + rig.tilt + nod;
+
+      rig.headX += (tHeadX - rig.headX) * (1 - Math.exp(-dt * 8));
+      rig.headY += (tHeadY - rig.headY) * (1 - Math.exp(-dt * 8));
+      rig.headRot += (tHeadRot - rig.headRot) * (1 - Math.exp(-dt * 8));
+
+      rig.hairVelX += ((tHeadX - rig.headX - rig.hairLagX) * 120 - rig.hairVelX * 14) * dt;
+      rig.hairVelY += ((tHeadY - rig.headY - rig.hairLagY) * 120 - rig.hairVelY * 14) * dt;
+      rig.hairLagX += rig.hairVelX * dt;
+      rig.hairLagY += rig.hairVelY * dt;
+
+      renderAvatarOnCanvas(document.getElementById('studioCanvas'), breath);
       if (document.getElementById('call-modal').classList.contains('active')) {
-        drawCallAvatar(dt);
+        renderAvatarOnCanvas(document.getElementById('callAvatarCanvas'), breath);
       }
-      requestAnimationFrame(callLoop);
+      requestAnimationFrame(loop);
     }
-    requestAnimationFrame(callLoop);
+    requestAnimationFrame(loop);
 
+    document.getElementById('photoInput').addEventListener('change', e => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      const img = new Image();
+      img.onload = () => { userPhoto = img; };
+      img.src = URL.createObjectURL(f);
+    });
+
+    // --- Native Bridge & ML Kit ---
     function hasNativeLlm() {
-      return !!(
-        window.AndroidLLM &&
-        typeof window.AndroidLLM.isAvailable === "function" &&
-        window.AndroidLLM.isAvailable()
-      );
+      return !!(window.AndroidLLM && typeof window.AndroidLLM.isAvailable === 'function' && window.AndroidLLM.isAvailable());
     }
-
     function hasNativeTranslate() {
-      return !!(
-        window.AndroidTranslate &&
-        typeof window.AndroidTranslate.isAvailable === "function" &&
-        window.AndroidTranslate.isAvailable()
-      );
+      return !!(window.AndroidTranslate && typeof window.AndroidTranslate.isAvailable === 'function' && window.AndroidTranslate.isAvailable());
     }
-
-    function callNativeIdentifyLanguage(text) {
-      return new Promise((resolve) => {
-        if (!hasNativeTranslate() || typeof window.AndroidTranslate.detectLanguage !== "function") {
-          resolve(fallbackDetectLang(text));
-          return;
-        }
-        const cbName = `_zabye_lang_cb_${++cbSeq}`;
-        const timer = setTimeout(() => {
-          delete window[cbName];
-          resolve(fallbackDetectLang(text));
-        }, 4000);
-        window[cbName] = (code) => {
-          clearTimeout(timer);
-          delete window[cbName];
-          resolve(code || fallbackDetectLang(text));
-        };
-        try {
-          window.AndroidTranslate.detectLanguage(text, cbName);
-        } catch (_) {
-          clearTimeout(timer);
-          delete window[cbName];
-          resolve(fallbackDetectLang(text));
-        }
-      });
-    }
-
-    function callNativeTranslate(text, sourceLang, targetLang) {
-      return new Promise((resolve) => {
-        if (sourceLang === targetLang || !text.trim()) {
-          resolve(text);
-          return;
-        }
-        if (!hasNativeTranslate() || typeof window.AndroidTranslate.translateText !== "function") {
-          resolve(text);
-          return;
-        }
-        const cbName = `_zabye_tr_cb_${++cbSeq}`;
-        const timer = setTimeout(() => {
-          delete window[cbName];
-          resolve(text);
-        }, 8000);
-        window[cbName] = (translated) => {
-          clearTimeout(timer);
-          delete window[cbName];
-          resolve(translated || text);
-        };
-        try {
-          window.AndroidTranslate.translateText(text, sourceLang, targetLang, cbName);
-        } catch (_) {
-          clearTimeout(timer);
-          delete window[cbName];
-          resolve(text);
-        }
-      });
-    }
-
     function fallbackDetectLang(text) {
       if (/[\u0E00-\u0E7F]/.test(text)) return 'th';
       if (/[\u3040-\u30FF]/.test(text)) return 'ja';
       if (/[\uAC00-\uD7AF]/.test(text)) return 'ko';
       if (/[\u4E00-\u9FFF]/.test(text)) return 'zh';
-      if (/[\u0600-\u06FF]/.test(text)) return 'ar';
-      if (/[\u0400-\u04FF]/.test(text)) return 'ru';
       return 'en';
+    }
+    function callNativeIdentifyLanguage(text) {
+      return new Promise(resolve => {
+        if (!hasNativeTranslate() || typeof window.AndroidTranslate.detectLanguage !== 'function') {
+          return resolve(fallbackDetectLang(text));
+        }
+        const cb = `_zabye_lang_${++cbSeq}`;
+        const t = setTimeout(() => { delete window[cb]; resolve(fallbackDetectLang(text)); }, 3500);
+        window[cb] = code => { clearTimeout(t); delete window[cb]; resolve(code || fallbackDetectLang(text)); };
+        try { window.AndroidTranslate.detectLanguage(text, cb); } catch (_) { clearTimeout(t); delete window[cb]; resolve(fallbackDetectLang(text)); }
+      });
+    }
+    function callNativeTranslate(text, src, tgt) {
+      return new Promise(resolve => {
+        if (src === tgt || !text.trim() || !hasNativeTranslate() || typeof window.AndroidTranslate.translateText !== 'function') {
+          return resolve(text);
+        }
+        const cb = `_zabye_tr_${++cbSeq}`;
+        const t = setTimeout(() => { delete window[cb]; resolve(text); }, 7000);
+        window[cb] = out => { clearTimeout(t); delete window[cb]; resolve(out || text); };
+        try { window.AndroidTranslate.translateText(text, src, tgt, cb); } catch (_) { clearTimeout(t); delete window[cb]; resolve(text); }
+      });
     }
 
     async function resolveUserLanguage(text) {
-      const clean = String(text || '').trim();
-      const letters = clean.match(/[\p{L}]/gu) || [];
-      if (letters.length === 0) {
+      const letters = String(text || '').match(/[\p{L}]/gu) || [];
+      if (!letters.length) { rememberedLang = 'en'; return { lang: 'en', useTranslation: false }; }
+      const en = String(text || '').match(/[A-Za-z]/g) || [];
+      if ((letters.length - en.length) / letters.length < 0.7) {
         rememberedLang = 'en';
         return { lang: 'en', useTranslation: false };
       }
-
-      const enLetters = clean.match(/[A-Za-z]/g) || [];
-      const nonEnRatio = Math.max(0, letters.length - enLetters.length) / letters.length;
-
-      if (nonEnRatio < 0.7) {
-        rememberedLang = 'en';
-        return { lang: 'en', useTranslation: false };
-      }
-
-      const detected = await callNativeIdentifyLanguage(clean);
-      rememberedLang = detected && detected !== 'und' ? detected : fallbackDetectLang(clean);
+      const det = await callNativeIdentifyLanguage(text);
+      rememberedLang = det && det !== 'und' ? det : fallbackDetectLang(text);
       return { lang: rememberedLang, useTranslation: true };
     }
 
-    function arrayBufferToBase64(buf) {
-      const bytes = new Uint8Array(buf);
-      let bin = '';
-      const step = 0x8000;
-      for (let i = 0; i < bytes.length; i += step) {
-        bin += String.fromCharCode.apply(null, bytes.subarray(i, i + step));
-      }
-      return btoa(bin);
-    }
-
-    async function writeFileToNativeStorage(file, statusText) {
-      const chunkSize = 1024 * 1024;
-      const total = file.size;
-      let offset = 0;
-      let firstChunk = true;
-
-      while (offset < total) {
-        const slice = file.slice(offset, Math.min(total, offset + chunkSize));
-        const ab = await slice.arrayBuffer();
-        const b64 = arrayBufferToBase64(ab);
-        const savedPath = window.AndroidLLM.saveModelBase64Chunk(b64, !firstChunk);
-        if (!savedPath) return "";
-        firstChunk = false;
-        offset += chunkSize;
-        if (total > 0 && statusText) {
-          const pct = Math.min(100, Math.round((offset / total) * 100));
-          statusText.textContent = `กำลังบันทึก ${file.name} ลงเครื่อง (${pct}%)...`;
-        }
-      }
-      return window.AndroidLLM.loadSavedModel(1024, 4);
-    }
-
-    function isMostlyEnglish(text) {
-      const letters = String(text || '').match(/[\p{L}]/gu) || [];
-      if (letters.length === 0) return true;
-      const en = String(text || '').match(/[A-Za-z]/g) || [];
-      return (en.length / letters.length) >= 0.7;
-    }
-
-    // แก้ให้เวลามี "ๆ" เช่น "อร่อย ๆ" จะไม่เติม "," ด้านหน้า "ๆ"
-    function formatForSpeech(rawText) {
-      let text = String(rawText || '').trim();
-      if (!text) return '';
-      text = text.replace(/\s*ๆ+/g, ' ๆ').replace(/,\s*ๆ+/g, ' ๆ').trim();
-      if (isMostlyEnglish(text)) {
-        return text.replace(/\s+/g, ' ').trim();
-      }
-      return text
-        .split(/\s+/)
-        .reduce((acc, tok) => {
-          if (tok === 'ๆ') {
-            if (acc.length > 0) acc[acc.length - 1] = `${acc[acc.length - 1]} ๆ`;
-            else acc.push('ๆ');
-          } else {
-            acc.push(tok);
-          }
-          return acc;
-        }, [])
-        .join(',')
-        .replace(/,+/g, ',')
-        .trim();
-    }
-
-    function pickVoiceForText(text) {
-      const voices = window.speechSynthesis ? window.speechSynthesis.getVoices() : [];
-      if (isMostlyEnglish(text)) {
-        return voices.find((v) => v.lang && v.lang.toLowerCase().startsWith("en")) || voices[0] || null;
-      }
-      return voices.find((v) => v.lang && v.lang.toLowerCase().startsWith("th")) || voices[0] || null;
-    }
-
     function speakPitch16(rawText) {
-      const statusEl = document.getElementById("call-status");
-      const captionEl = document.getElementById("call-caption");
-      const spokenText = formatForSpeech(rawText);
-      if (!spokenText) return;
+      const spoken = formatForSpeech(rawText);
+      if (!spoken) return;
+      startSpeechLipSync(rawText);
 
-      if (captionEl) captionEl.textContent = rawText;
-      const estMs = Math.min(10000, Math.max(1600, spokenText.length * 85));
-      callSpeakingUntil = performance.now() + estMs;
-
-      if (window.AndroidTTS && typeof window.AndroidTTS.speak === "function") {
-        if (statusEl) statusEl.textContent = "กำลังพูด... • Pitch 1.6";
-        window.AndroidTTS.speak(spokenText, PITCH);
-        setTimeout(() => {
-          if (statusEl && document.getElementById("call-modal").classList.contains("active")) {
-            statusEl.textContent = isMicOn ? "ไมค์เปิดอยู่ • กำลังฟัง..." : "พร้อมใช้งาน • Pitch 1.6";
-          }
-        }, estMs);
+      if (window.AndroidTTS && typeof window.AndroidTTS.speak === 'function') {
+        window.AndroidTTS.speak(spoken, PITCH);
+        setTimeout(stopSpeechLipSync, Math.min(7000, Math.max(1400, spoken.length * 75)));
         return;
       }
-
-      if (!("speechSynthesis" in window)) {
-        if (statusEl) statusEl.textContent = "เบราว์เซอร์นี้ไม่รองรับ TTS";
-        return;
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(spoken);
+        u.pitch = PITCH;
+        u.onend = stopSpeechLipSync;
+        u.onerror = stopSpeechLipSync;
+        window.speechSynthesis.speak(u);
       }
-
-      window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(spokenText);
-      const voice = pickVoiceForText(spokenText);
-      if (voice) {
-        utter.voice = voice;
-        utter.lang = voice.lang;
-      }
-      utter.pitch = PITCH;
-      utter.rate = 1.0;
-
-      utter.onstart = () => {
-        if (statusEl) statusEl.textContent = "กำลังพูด... • Pitch 1.6";
-      };
-      utter.onend = () => {
-        callSpeakingUntil = 0;
-        if (statusEl) statusEl.textContent = isMicOn ? "ไมค์เปิดอยู่ • กำลังฟัง..." : "พร้อมใช้งาน • Pitch 1.6";
-      };
-      utter.onerror = () => {
-        callSpeakingUntil = 0;
-        if (statusEl) statusEl.textContent = "พร้อมใช้งาน • Pitch 1.6";
-      };
-
-      window.speechSynthesis.speak(utter);
     }
+    window.testVoiceNow = () => speakPitch16('อร่อย ๆ ครับ วันนี้ดีใจมากเลย');
 
-    window.testVoiceNow = () => {
-      speakPitch16("อร่อย ๆ มากเลยครับ วันนี้พร้อมคุยแล้วครับ");
-    };
-
-    window.triggerFilePicker = () => {
-      const input = document.getElementById("gguf-input");
-      if (!input) return;
-      input.value = "";
-      input.click();
-    };
-
+    // --- Storage & Model Boot (ใช้ Spinner ไม่เปิด File Picker ตอนเช็ก) ---
     function openModelDB() {
       return new Promise((resolve, reject) => {
         const req = indexedDB.open(DB_NAME, 1);
         req.onupgradeneeded = () => {
-          const db = req.result;
-          if (!db.objectStoreNames.contains(STORE_NAME)) {
-            db.createObjectStore(STORE_NAME);
-          }
+          if (!req.result.objectStoreNames.contains(STORE_NAME)) req.result.createObjectStore(STORE_NAME);
         };
         req.onsuccess = () => resolve(req.result);
         req.onerror = () => reject(req.error);
       });
     }
-
     async function saveModelBlob(file) {
       const db = await openModelDB();
       return new Promise((resolve, reject) => {
         const tx = db.transaction(STORE_NAME, 'readwrite');
         tx.objectStore(STORE_NAME).put({ name: file.name, blob: file }, 'active_model');
-        tx.oncomplete = () => resolve();
+        tx.oncomplete = resolve;
         tx.onerror = () => reject(tx.error);
       });
     }
-
     async function getSavedModelRecord() {
       const db = await openModelDB();
       return new Promise((resolve, reject) => {
@@ -1019,96 +857,75 @@
       });
     }
 
-    function hideStartupLoader() {
-      const loader = document.getElementById('startup-loader');
-      if (loader) loader.classList.add('hidden');
+    function arrayBufferToBase64(buf) {
+      const bytes = new Uint8Array(buf);
+      let bin = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) {
+        bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+      }
+      return btoa(bin);
+    }
+
+    async function writeFileToNativeStorage(file) {
+      const total = file.size;
+      let offset = 0, first = true;
+      while (offset < total) {
+        const slice = file.slice(offset, Math.min(total, offset + 1048576));
+        const b64 = arrayBufferToBase64(await slice.arrayBuffer());
+        const savedPath = window.AndroidLLM.saveModelBase64Chunk(b64, !first);
+        if (!savedPath) return '';
+        first = false;
+        offset += 1048576;
+        setLoader(true, `กำลังบันทึก ${file.name} (${Math.min(100, Math.round((offset / total) * 100))}%)...`);
+      }
+      return window.AndroidLLM.loadSavedModel(1024, 4);
     }
 
     async function initModelFromFile(file, fileName, announce) {
       const pill = document.getElementById('status-pill');
-      const statusText = document.getElementById('model-status-text');
-      pill.classList.remove('ready');
-      pill.textContent = 'กำลังโหลดโมเดล...';
-      statusText.textContent = `กำลังเตรียม ${fileName}...`;
-
+      setLoader(true, `กำลังโหลด ${fileName}...`);
       try {
         if (hasNativeLlm()) {
-          const loadedPath = await writeFileToNativeStorage(file, statusText);
-          if (loadedPath) {
-            useNativeLlm = true;
-            isModelLoaded = true;
-            pill.classList.add('ready');
-            pill.textContent = 'พร้อมใช้งานออฟไลน์';
-            statusText.textContent = `พร้อมใช้งานออฟไลน์: ${fileName}`;
+          const loaded = await writeFileToNativeStorage(file);
+          if (loaded) {
+            useNativeLlm = true; isModelLoaded = true;
+            pill.classList.add('ready'); pill.textContent = 'พร้อมใช้งานออฟไลน์';
             document.getElementById('model-banner').style.display = 'none';
             if (announce) {
               const chat = getActiveChat();
-              chat.messages.push({
-                role: 'assistant',
-                content: 'บันทึกไฟล์เรียบร้อยแล้วครับ ครั้งต่อไปไม่ต้องเลือกซ้ำอีก คุยได้เลยครับ'
-              });
-              saveState();
-              render();
+              chat.messages.push({ role: 'assistant', content: 'บันทึกไฟล์เรียบร้อยแล้วครับ ครั้งต่อไปไม่ต้องเลือกซ้ำอีก' });
+              saveState(); render();
             }
             return;
           }
         }
-
         useNativeLlm = false;
         await saveModelBlob(file);
         if (wllama) await wllama.exit();
         wllama = new Wllama(CONFIG_PATHS);
-        const opts = {
-          n_ctx: 512,
-          n_threads: 2,
-          progressCallback: ({ loaded, total }) => {
-            if (total > 0) {
-              const pct = Math.round((loaded / total) * 100);
-              statusText.textContent = `กำลังโหลด ${fileName} (${pct}%)...`;
-            }
-          }
-        };
-        if (typeof wllama.loadModelFromFile === 'function') {
-          await wllama.loadModelFromFile([file], opts);
-        } else {
-          await wllama.loadModel([file], opts);
-        }
-
+        const opts = { n_ctx: 512, n_threads: 2 };
+        if (typeof wllama.loadModelFromFile === 'function') await wllama.loadModelFromFile([file], opts);
+        else await wllama.loadModel([file], opts);
         isModelLoaded = true;
-        pill.classList.add('ready');
-        pill.textContent = 'พร้อมใช้งานออฟไลน์';
-        statusText.textContent = `พร้อมใช้งานออฟไลน์ • บันทึกไว้แล้ว: ${fileName}`;
+        pill.classList.add('ready'); pill.textContent = 'พร้อมใช้งานออฟไลน์';
         document.getElementById('model-banner').style.display = 'none';
-
-        if (announce) {
-          const chat = getActiveChat();
-          chat.messages.push({
-            role: 'assistant',
-            content: 'บันทึกไฟล์ไว้เรียบร้อยแล้วครับ ครั้งต่อไปไม่ต้องเลือกซ้ำอีก คุยได้เลยครับ'
-          });
-          saveState();
-          render();
-        }
       } catch (err) {
-        isModelLoaded = false;
-        pill.textContent = 'โหลดไม่สำเร็จ';
-        statusText.textContent = `โหลดโมเดลไม่สำเร็จ: ${err?.message || err}`;
+        pill.textContent = 'รอเลือกไฟล์';
+        document.getElementById('model-status-text').textContent = `โหลดไม่สำเร็จ: ${err?.message || err}`;
+      } finally {
+        setLoader(false);
       }
     }
 
-    // ตรวจสอบไฟล์ตอนเข้าแอปด้วย Loading หมุน (ไม่เปิด file picker เอง)
     (async () => {
-      const loaderText = document.getElementById('startup-loader-text');
+      setLoader(true, 'กำลังตรวจสอบโมเดลที่บันทึกไว้...');
       try {
-        if (loaderText) loaderText.textContent = 'กำลังตรวจสอบไฟล์โมเดล...';
-        if (hasNativeLlm() && typeof window.AndroidLLM.loadSavedModel === "function") {
-          const loadedPath = window.AndroidLLM.loadSavedModel(1024, 4);
-          if (loadedPath) {
-            useNativeLlm = true;
-            isModelLoaded = true;
-            const pill = document.getElementById('status-pill');
-            pill.classList.add('ready');
-            pill.textContent = 'พร้อมใช้งานออฟไลน์';
+        if (hasNativeLlm() && typeof window.AndroidLLM.loadSavedModel === 'function') {
+          const path = window.AndroidLLM.loadSavedModel(1024, 4);
+          if (path) {
+            useNativeLlm = true; isModelLoaded = true;
+            document.getElementById('status-pill').classList.add('ready');
+            document.getElementById('status-pill').textContent = 'พร้อมใช้งานออฟไลน์';
             document.getElementById('model-banner').style.display = 'none';
             return;
           }
@@ -1117,357 +934,146 @@
         if (saved && saved.blob) {
           const f = new File([saved.blob], saved.name || 'model.gguf', { type: 'application/octet-stream' });
           await initModelFromFile(f, saved.name || 'model.gguf', false);
+          return;
         }
-      } catch (_) {
+        document.getElementById('status-pill').textContent = 'รอเลือกไฟล์';
+        document.getElementById('model-status-text').textContent = 'เลือกไฟล์ครั้งเดียว ระบบจะจำไว้ใช้ต่อ';
       } finally {
-        hideStartupLoader();
+        setLoader(false);
       }
     })();
 
     function loadState() {
       try {
         const raw = JSON.parse(localStorage.getItem(STORAGE_KEY));
-        if (raw && Array.isArray(raw.chats) && raw.chats.length > 0) return raw;
+        if (raw && Array.isArray(raw.chats) && raw.chats.length) return raw;
       } catch (_) {}
       const id = 'c_' + Date.now();
-      return {
-        activeId: id,
-        chats: [{
-          id,
-          title: 'แชทกับ Za-bye',
-          messages: [{ role: 'assistant', content: WELCOME_MESSAGE }]
-        }]
-      };
+      return { activeId: id, chats: [{ id, title: 'แชทกับ Za-bye', messages: [{ role: 'assistant', content: WELCOME_MESSAGE }] }] };
     }
+    function saveState() { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+    function getActiveChat() { return state.chats.find(c => c.id === state.activeId) || state.chats[0]; }
 
-    function saveState() {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    }
-
-    function getActiveChat() {
-      return state.chats.find(c => c.id === state.activeId) || state.chats[0];
-    }
-
-    window.openSidebar = () => {
-      document.getElementById('sidebar').classList.remove('closed');
-      document.getElementById('sidebar-backdrop')?.classList.add('active');
-    };
-
-    window.closeSidebar = () => {
-      document.getElementById('sidebar').classList.add('closed');
-      document.getElementById('sidebar-backdrop')?.classList.remove('active');
-    };
-
-    window.onSelectModelFile = async (e) => {
-      const file = e.target.files?.[0];
-      if (!file) return;
-      await initModelFromFile(file, file.name, true);
-    };
-
-    window.createNewChat = () => {
-      if (isBusy) return;
-      const id = 'c_' + Date.now();
-      state.chats.unshift({
-        id,
-        title: `แชทใหม่ ${state.chats.length + 1}`,
-        messages: [{ role: 'assistant', content: WELCOME_MESSAGE }]
-      });
-      state.activeId = id;
-      saveState();
-      render();
-      closeSidebar();
-    };
-
-    window.switchChat = (id) => {
-      if (isBusy) return;
-      state.activeId = id;
-      saveState();
-      render();
-      closeSidebar();
-    };
-
-    window.duplicateCurrentChat = () => {
-      if (isBusy) return;
-      const srcChat = getActiveChat();
-      const copyId = 'c_' + Date.now();
-      state.chats.unshift({
-        id: copyId,
-        title: `${srcChat.title} (สำเนา)`,
-        messages: srcChat.messages.map(m => ({ role: m.role, content: m.content }))
-      });
-      state.activeId = copyId;
-      saveState();
-      render();
-      closeSidebar();
-    };
-
+    window.openSidebar = () => { document.getElementById('sidebar').classList.remove('closed'); document.getElementById('sidebar-backdrop').classList.add('active'); };
+    window.closeSidebar = () => { document.getElementById('sidebar').classList.add('closed'); document.getElementById('sidebar-backdrop').classList.remove('active'); };
+    window.triggerFilePicker = () => { const inp = document.getElementById('gguf-input'); inp.value = ''; inp.click(); };
+    window.onSelectModelFile = async e => { const f = e.target.files?.[0]; if (f) await initModelFromFile(f, f.name, true); };
+    window.createNewChat = () => { const id = 'c_' + Date.now(); state.chats.unshift({ id, title: 'แชทใหม่', messages: [{ role: 'assistant', content: WELCOME_MESSAGE }] }); state.activeId = id; saveState(); render(); closeSidebar(); };
+    window.switchChat = id => { state.activeId = id; saveState(); render(); closeSidebar(); };
+    window.duplicateCurrentChat = () => { const s = getActiveChat(); const id = 'c_' + Date.now(); state.chats.unshift({ id, title: s.title + ' (สำเนา)', messages: s.messages.map(m => ({ ...m })) }); state.activeId = id; saveState(); render(); closeSidebar(); };
     window.deleteCurrentChat = () => {
-      if (isBusy) return;
-      if (state.chats.length === 1) {
-        state.chats[0].messages = [{ role: 'assistant', content: WELCOME_MESSAGE }];
-      } else {
-        state.chats = state.chats.filter(c => c.id !== state.activeId);
-        state.activeId = state.chats[0].id;
-      }
-      saveState();
-      render();
+      if (state.chats.length === 1) state.chats[0].messages = [{ role: 'assistant', content: WELCOME_MESSAGE }];
+      else { state.chats = state.chats.filter(c => c.id !== state.activeId); state.activeId = state.chats[0].id; }
+      saveState(); render();
     };
 
-    function buildDirectPrompt(englishUserText) {
-      return [
-        '<|im_start|>system',
-        ZABYE_SYSTEM_CONTEXT,
-        '<|im_end|>',
-        '<|im_start|>user',
-        String(englishUserText || '').trim(),
-        '<|im_end|>',
-        '<|im_start|>assistant',
-        ''
-      ].join('\n');
+    function normalizeReply(raw, q) {
+      if (/\b(what is your name|who are you)\b/i.test(q)) return 'My name is Za-bye.';
+      let s = String(raw || '').replace(/<\|im_start\|>[\s\S]*$/g, '').replace(/<\|im_end\|>/g, '').replace(/\s+/g, ' ').trim();
+      const m = s.match(/^[^.!?]+[.!?]?/);
+      if (m && m[0].trim()) s = m[0].trim();
+      return s || 'I am ready to help.';
     }
 
-    function normalizeShortEnglishReply(rawText, englishUserText) {
-      const q = String(englishUserText || '').trim().toLowerCase();
-      if (/\b(what is your name|who are you|your name)\b/.test(q)) {
-        return 'My name is Za-bye.';
-      }
-
-      let out = String(rawText || '')
-        .replace(/<\|im_start\|>[\s\S]*$/g, '')
-        .replace(/<\|im_end\|>/g, '')
-        .replace(/<\|endoftext\|>/g, '')
-        .replace(/^(Za-bye|Assistant|AI)\s*:\s*/i, '')
-        .replace(/\s+/g, ' ')
-        .trim();
-
-      if (!out) return 'I am ready to help.';
-      const firstSentenceMatch = out.match(/^[^.!?]+[.!?]?/);
-      if (firstSentenceMatch && firstSentenceMatch[0].trim()) {
-        out = firstSentenceMatch[0].trim();
-      }
-      if (out.length > 120) {
-        out = out.slice(0, 120).replace(/\s+\S*$/, '').trim();
-        if (!/[.!?]$/.test(out)) out += '.';
-      }
-      return out;
-    }
-
-    async function computeFullReply(chat, userText) {
+    async function computeFullReply(userText) {
       const { lang, useTranslation } = await resolveUserLanguage(userText);
-      const promptInput = useTranslation
-        ? await callNativeTranslate(userText, lang, 'en')
-        : userText;
-
+      const enInput = useTranslation ? await callNativeTranslate(userText, lang, 'en') : userText;
       if (!isModelLoaded) {
         const msg = 'Please load a model first.';
         return useTranslation ? await callNativeTranslate(msg, 'en', lang) : msg;
       }
-
-      const prompt = buildDirectPrompt(promptInput);
+      const prompt = `<|im_start|>system\n${ZABYE_SYSTEM_CONTEXT}\n<|im_end|>\n<|im_start|>user\n${enInput}\n<|im_end|>\n<|im_start|>assistant\n`;
       try {
-        let rawEnglishReply = '';
-
-        if (useNativeLlm && hasNativeLlm() && typeof window.AndroidLLM.generate === "function") {
-          const nativeTask = new Promise((resolve, reject) => {
-            setTimeout(() => {
-              try {
-                resolve(window.AndroidLLM.generate(prompt, 28, 0.15, 1.15));
-              } catch (err) {
-                reject(err);
-              }
-            }, 10);
-          });
-          const guard = new Promise((resolve) =>
-            setTimeout(() => resolve('I am ready to help.'), 12000)
-          );
-          rawEnglishReply = await Promise.race([nativeTask, guard]);
+        let raw = '';
+        if (useNativeLlm && hasNativeLlm() && typeof window.AndroidLLM.generate === 'function') {
+          raw = await new Promise(resolve => setTimeout(() => resolve(window.AndroidLLM.generate(prompt, 28, 0.15, 1.15)), 15));
         } else if (wllama) {
-          const wllamaTask = wllama.createCompletion(prompt, {
-            nPredict: 28,
-            sampling: {
-              temp: 0.15,
-              top_k: 15,
-              top_p: 0.8,
-              penalty_repeat: 1.15
-            },
-            stopTokens: ['<|im_end|>', '<|endoftext|>', '<|im_start|>']
-          });
-          const guard = new Promise((resolve) =>
-            setTimeout(() => resolve('I am ready to help.'), 12000)
-          );
-          rawEnglishReply = await Promise.race([wllamaTask, guard]);
+          raw = await wllama.createCompletion(prompt, { nPredict: 28, sampling: { temp: 0.15, penalty_repeat: 1.15 }, stopTokens: ['<|im_end|>', '<|im_start|>'] });
         }
-
-        const englishReply = normalizeShortEnglishReply(rawEnglishReply, promptInput);
-        return useTranslation
-          ? await callNativeTranslate(englishReply, 'en', lang)
-          : englishReply;
+        const enReply = normalizeReply(raw, enInput);
+        return useTranslation ? await callNativeTranslate(enReply, 'en', lang) : enReply;
       } catch (_) {
-        const fallback = 'I am ready to help.';
-        return useTranslation
-          ? await callNativeTranslate(fallback, 'en', lang)
-          : fallback;
+        return useTranslation ? await callNativeTranslate('I am ready to help.', 'en', lang) : 'I am ready to help.';
       }
     }
-
-    function typeOutText(targetEl, fullText, delayMs = 8) {
-      return new Promise(resolve => {
-        targetEl.textContent = '';
-        let i = 0;
-        const timer = setInterval(() => {
-          targetEl.textContent += fullText[i];
-          i++;
-          const box = document.getElementById('messages');
-          box.scrollTop = box.scrollHeight;
-          if (i >= fullText.length) {
-            clearInterval(timer);
-            resolve();
-          }
-        }, delayMs);
-      });
-    }
-
-    function stopMic() {
-      isMicOn = false;
-      const micBtn = document.getElementById('mic-btn');
-      const statusEl = document.getElementById('call-status');
-      if (micBtn) micBtn.textContent = 'เปิดไมค์';
-      if (recognition) {
-        try { recognition.stop(); } catch (_) {}
-      }
-      if (statusEl && document.getElementById('call-modal').classList.contains('active')) {
-        statusEl.textContent = 'พร้อมใช้งาน • Pitch 1.6';
-      }
-    }
-
-    window.toggleMic = () => {
-      if (isMicOn) {
-        stopMic();
-        return;
-      }
-
-      const statusEl = document.getElementById('call-status');
-      const micBtn = document.getElementById('mic-btn');
-      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-
-      if (!SpeechRec) {
-        if (statusEl) statusEl.textContent = 'WebView นี้ไม่มี SpeechRecognition ให้พิมพ์ส่ง';
-        return;
-      }
-
-      recognition = new SpeechRec();
-      recognition.lang = 'th-TH';
-      recognition.interimResults = false;
-      recognition.maxAlternatives = 1;
-
-      isMicOn = true;
-      if (micBtn) micBtn.textContent = 'ปิดไมค์';
-      if (statusEl) statusEl.textContent = 'ไมค์เปิดอยู่ • พูดได้เลยครับ...';
-
-      recognition.onresult = async (event) => {
-        const spoken = event.results?.[0]?.[0]?.transcript?.trim();
-        stopMic();
-        if (!spoken) return;
-        document.getElementById('call-input').value = spoken;
-        await window.sendCallMessage();
-      };
-
-      recognition.onerror = (ev) => {
-        stopMic();
-        if (statusEl) statusEl.textContent = `เปิดไมค์ไม่สำเร็จ (${ev?.error || 'error'})`;
-      };
-
-      recognition.onend = () => {
-        if (isMicOn) stopMic();
-      };
-
-      try {
-        recognition.start();
-      } catch (err) {
-        stopMic();
-        if (statusEl) statusEl.textContent = `เริ่มไมค์ไม่ได้: ${err?.message || err}`;
-      }
-    };
 
     window.sendMessage = async () => {
       if (isBusy) return;
-      const input = document.getElementById('msg-input');
-      const text = input.value.trim();
+      const inp = document.getElementById('msg-input');
+      const text = inp.value.trim();
       if (!text) return;
-
-      isBusy = true;
-      document.getElementById('send-btn').disabled = true;
-      input.value = '';
-
+      isBusy = true; inp.value = '';
       const chat = getActiveChat();
-      if (chat.messages.length <= 1) chat.title = text.slice(0, 20);
       chat.messages.push({ role: 'user', content: text });
-      saveState();
-      render();
+      saveState(); render();
 
       const box = document.getElementById('messages');
-      const row = document.createElement('div');
-      row.className = 'row';
-      const dots = document.createElement('div');
-      dots.className = 'pulse-dots';
-      dots.innerHTML = '<span></span><span></span><span></span>';
-      row.appendChild(dots);
-      box.appendChild(row);
-      box.scrollTop = box.scrollHeight;
+      const row = document.createElement('div'); row.className = 'row';
+      row.innerHTML = '<div class="pulse-dots"><span></span><span></span><span></span></div>';
+      box.appendChild(row); box.scrollTop = box.scrollHeight;
 
-      const finalReply = await computeFullReply(chat, text);
-
-      row.innerHTML = '';
-      const bubble = document.createElement('div');
-      bubble.className = 'bubble assistant';
-      row.appendChild(bubble);
-
-      await typeOutText(bubble, finalReply, 8);
-
-      chat.messages.push({ role: 'assistant', content: finalReply });
+      const reply = await computeFullReply(text);
+      chat.messages.push({ role: 'assistant', content: reply });
       saveState();
       isBusy = false;
-      document.getElementById('send-btn').disabled = false;
       render();
+      speakPitch16(reply);
     };
 
     window.openCall = () => {
+      const chat = getActiveChat();
+      const last = [...chat.messages].reverse().find(m => m.role === 'assistant');
+      document.getElementById('call-caption').textContent = last ? last.content : 'พร้อมรับฟังครับ';
       document.getElementById('call-modal').classList.add('active');
-      resizeCallCanvas();
     };
-
     window.endCall = () => {
       stopMic();
-      callSpeakingUntil = 0;
-      if (window.AndroidTTS && typeof window.AndroidTTS.stop === "function") {
-        window.AndroidTTS.stop();
-      }
+      stopSpeechLipSync();
+      if (window.AndroidTTS && typeof window.AndroidTTS.stop === 'function') window.AndroidTTS.stop();
       if ('speechSynthesis' in window) window.speechSynthesis.cancel();
       document.getElementById('call-modal').classList.remove('active');
     };
 
+    function stopMic() {
+      isMicOn = false;
+      document.getElementById('mic-btn').textContent = 'เปิดไมค์';
+      if (recognition) { try { recognition.stop(); } catch (_) {} }
+    }
+    window.toggleMic = () => {
+      if (isMicOn) { stopMic(); return; }
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) { document.getElementById('call-status').textContent = 'พิมพ์ส่งในช่องได้เลย'; return; }
+      recognition = new SR();
+      recognition.lang = 'th-TH';
+      isMicOn = true;
+      document.getElementById('mic-btn').textContent = 'ปิดไมค์';
+      recognition.onresult = async e => {
+        const spoken = e.results?.[0]?.[0]?.transcript?.trim();
+        stopMic();
+        if (spoken) { document.getElementById('call-input').value = spoken; await window.sendCallMessage(); }
+      };
+      recognition.onend = stopMic;
+      recognition.start();
+    };
+
     window.sendCallMessage = async () => {
       if (isBusy) return;
-      const input = document.getElementById('call-input');
-      const text = input.value.trim();
+      const inp = document.getElementById('call-input');
+      const text = inp.value.trim();
       if (!text) return;
-      input.value = '';
-
+      inp.value = '';
       isBusy = true;
+      document.getElementById('call-caption').textContent = `คุณ: ${text}`;
+      document.getElementById('call-status').textContent = 'กำลังคิด...';
+
+      const reply = await computeFullReply(text);
       const chat = getActiveChat();
-      chat.messages.push({ role: 'user', content: text });
-      const statusEl = document.getElementById('call-status');
-      const captionEl = document.getElementById('call-caption');
-      if (statusEl) statusEl.textContent = 'กำลังคิดคำตอบ...';
-      if (captionEl) captionEl.textContent = `คุณ: ${text}`;
+      chat.messages.push({ role: 'user', content: text }, { role: 'assistant', content: reply });
+      saveState(); render();
 
-      const reply = await computeFullReply(chat, text);
-
-      chat.messages.push({ role: 'assistant', content: reply });
-      saveState();
-      render();
+      document.getElementById('call-caption').textContent = reply;
+      document.getElementById('call-status').textContent = 'กำลังพูด... • Pitch 1.6';
       isBusy = false;
-
       speakPitch16(reply);
     };
 
@@ -1475,24 +1081,19 @@
       const list = document.getElementById('chat-list');
       list.innerHTML = '';
       state.chats.forEach(c => {
-        const div = document.createElement('div');
-        div.className = 'chat-item' + (c.id === state.activeId ? ' active' : '');
-        div.textContent = c.title;
-        div.onclick = () => switchChat(c.id);
-        list.appendChild(div);
+        const d = document.createElement('div');
+        d.className = 'chat-item' + (c.id === state.activeId ? ' active' : '');
+        d.textContent = c.title;
+        d.onclick = () => switchChat(c.id);
+        list.appendChild(d);
       });
-
       const chat = getActiveChat();
       const box = document.getElementById('messages');
       box.innerHTML = '';
       chat.messages.forEach(m => {
-        const row = document.createElement('div');
-        row.className = 'row';
-        const b = document.createElement('div');
-        b.className = `bubble ${m.role}`;
-        b.textContent = m.content;
-        row.appendChild(b);
-        box.appendChild(row);
+        const row = document.createElement('div'); row.className = 'row';
+        const b = document.createElement('div'); b.className = `bubble ${m.role}`; b.textContent = m.content;
+        row.appendChild(b); box.appendChild(row);
       });
       box.scrollTop = box.scrollHeight;
     }
