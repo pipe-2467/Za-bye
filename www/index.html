@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Za-bye — Always-On Call &amp; Self-Aware Face</title>
+  <title>Za-bye — Full Pipeline Face AI Call</title>
   <style>
     :root {
       --bg: #0d1016;
@@ -16,8 +16,16 @@
       --accent: #38bdf8;
       --danger: #ef4444;
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
-    html, body {
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html,
+    body {
       width: 100%;
       height: 100dvh;
       background: var(--bg);
@@ -40,7 +48,11 @@
       justify-content: center;
       gap: 14px;
     }
-    #boot-loader.active { display: flex; }
+
+    #boot-loader.active {
+      display: flex;
+    }
+
     .spinner {
       width: 44px;
       height: 44px;
@@ -49,7 +61,12 @@
       border-radius: 50%;
       animation: spin 0.8s linear infinite;
     }
-    @keyframes spin { to { transform: rotate(360deg); } }
+
+    @keyframes spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
 
     #sidebar-backdrop {
       display: none;
@@ -58,7 +75,10 @@
       background: rgba(0, 0, 0, 0.55);
       z-index: 25;
     }
-    #sidebar-backdrop.active { display: block; }
+
+    #sidebar-backdrop.active {
+      display: block;
+    }
 
     aside {
       width: 265px;
@@ -69,117 +89,368 @@
       padding: 12px;
       gap: 10px;
       position: fixed;
-      top: 0; bottom: 0; left: 0;
+      top: 0;
+      bottom: 0;
+      left: 0;
       transform: translateX(0);
       transition: transform 0.2s ease;
       z-index: 35;
     }
-    aside.closed { transform: translateX(-100%); pointer-events: none; }
 
-    .side-top { display: flex; gap: 8px; }
+    aside.closed {
+      transform: translateX(-100%);
+      pointer-events: none;
+    }
+
+    .side-top {
+      display: flex;
+      gap: 8px;
+    }
+
     .new-chat-btn {
-      flex: 1; background: var(--surface); color: var(--text);
-      border: 1px solid var(--border); border-radius: 10px;
-      padding: 9px 12px; font-size: 0.86rem; font-weight: 600; cursor: pointer; text-align: left;
+      flex: 1;
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 12px;
+      font-size: 0.86rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: left;
     }
+
     .close-side-btn {
-      width: 36px; height: 36px; background: var(--surface);
-      border: 1px solid var(--border); border-radius: 10px; cursor: pointer;
+      width: 36px;
+      height: 36px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      cursor: pointer;
     }
-    .chat-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+
+    .chat-list {
+      flex: 1;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
     .chat-item {
-      padding: 9px 10px; border-radius: 8px; font-size: 0.85rem; color: var(--muted);
-      cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      padding: 9px 10px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      color: var(--muted);
+      cursor: pointer;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
-    .chat-item.active, .chat-item:hover { background: var(--surface); color: var(--text); }
-    .side-footer { border-top: 1px solid var(--border); padding-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+
+    .chat-item.active,
+    .chat-item:hover {
+      background: var(--surface);
+      color: var(--text);
+    }
+
+    .side-footer {
+      border-top: 1px solid var(--border);
+      padding-top: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
 
     button {
-      background: var(--surface); color: var(--text); border: 1px solid var(--border);
-      border-radius: 8px; padding: 8px 10px; font-size: 0.82rem; font-weight: 600;
-      cursor: pointer; text-align: center;
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: center;
     }
-    button:hover { background: var(--surface-hover); }
-    button.danger { background: #7f1d1d; border-color: #991b1b; }
-    button.call-btn { background: #065f46; border-color: #047857; }
-    button.load-btn { background: #1d4ed8; border-color: #2563eb; }
-    button.mic-live { background: #0f766e; border-color: #14b8a6; }
 
-    .main { width: 100%; flex: 1; display: flex; flex-direction: column; min-width: 0; }
+    button:hover {
+      background: var(--surface-hover);
+    }
+
+    button.danger {
+      background: #7f1d1d;
+      border-color: #991b1b;
+    }
+
+    button.call-btn {
+      background: #065f46;
+      border-color: #047857;
+    }
+
+    button.load-btn {
+      background: #1d4ed8;
+      border-color: #2563eb;
+    }
+
+    button.mic-live {
+      background: #0f766e;
+      border-color: #14b8a6;
+    }
+
+    .main {
+      width: 100%;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
     header {
-      height: 52px; padding: 0 14px; border-bottom: 1px solid var(--border);
-      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      height: 52px;
+      padding: 0 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
       background: #12161f;
     }
-    .head-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
-    .head-title { font-size: 0.95rem; font-weight: 700; white-space: nowrap; }
+
+    .head-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .head-title {
+      font-size: 0.95rem;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
     .status-pill {
-      font-size: 0.72rem; color: #fde68a; background: #78350f;
-      padding: 2px 8px; border-radius: 999px; white-space: nowrap;
+      font-size: 0.72rem;
+      color: #fde68a;
+      background: #78350f;
+      padding: 2px 8px;
+      border-radius: 999px;
+      white-space: nowrap;
     }
-    .status-pill.ready { color: #6ee7b7; background: #064e3b; }
 
-    .chat-pane { flex: 1; display: flex; flex-direction: column; min-height: 0; background: var(--bg); }
+    .status-pill.ready {
+      color: #6ee7b7;
+      background: #064e3b;
+    }
+
+    .chat-pane {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      background: var(--bg);
+    }
+
     .model-banner {
-      background: #18181b; border-bottom: 1px solid var(--border);
-      padding: 7px 14px; display: flex; align-items: center; justify-content: space-between; gap: 8px;
-      font-size: 0.78rem; color: var(--muted);
+      background: #18181b;
+      border-bottom: 1px solid var(--border);
+      padding: 7px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 0.78rem;
+      color: var(--muted);
     }
-    #messages { flex: 1; overflow-y: auto; padding: 16px 14px; display: flex; flex-direction: column; gap: 14px; }
-    .row { max-width: 760px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; }
-    .bubble {
-      padding: 10px 14px; border-radius: 16px; line-height: 1.6; font-size: 0.93rem;
-      white-space: pre-wrap; word-break: break-word;
-    }
-    .bubble.user { align-self: flex-end; background: #2f2f2f; border: 1px solid #444; max-width: 82%; }
-    .bubble.assistant { align-self: flex-start; background: transparent; padding-left: 4px; }
-    .face-meta { font-size: 0.72rem; color: #93c5fd; margin-bottom: 3px; padding-left: 4px; }
 
-    .pulse-dots { display: inline-flex; gap: 5px; padding: 6px 4px; }
+    #messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .row {
+      max-width: 760px;
+      width: 100%;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .bubble {
+      padding: 10px 14px;
+      border-radius: 16px;
+      line-height: 1.6;
+      font-size: 0.93rem;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .bubble.user {
+      align-self: flex-end;
+      background: #2f2f2f;
+      border: 1px solid #444;
+      max-width: 82%;
+    }
+
+    .bubble.assistant {
+      align-self: flex-start;
+      background: transparent;
+      padding-left: 4px;
+    }
+
+    .face-meta {
+      font-size: 0.72rem;
+      color: #93c5fd;
+      margin-bottom: 3px;
+      padding-left: 4px;
+    }
+
+    .pulse-dots {
+      display: inline-flex;
+      gap: 5px;
+      padding: 6px 4px;
+    }
+
     .pulse-dots span {
-      width: 7px; height: 7px; border-radius: 50%; background: #6ee7b7; opacity: 0.35;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #6ee7b7;
+      opacity: 0.35;
       animation: pulseDot 1.1s infinite ease-in-out;
     }
+
     .pulse-dots span:nth-child(2) { animation-delay: 0.2s; }
     .pulse-dots span:nth-child(3) { animation-delay: 0.4s; }
+
     @keyframes pulseDot {
       0%, 80%, 100% { transform: scale(0.85); opacity: 0.35; }
       40% { transform: scale(1.15); opacity: 1; }
     }
 
-    .composer-wrap { padding: 8px 14px 14px; background: var(--bg); }
-    .composer {
-      max-width: 760px; margin: 0 auto; background: var(--surface);
-      border: 1px solid var(--border); border-radius: 20px; padding: 7px 10px 7px 14px;
-      display: flex; align-items: flex-end; gap: 8px;
+    .composer-wrap {
+      padding: 8px 14px 14px;
+      background: var(--bg);
     }
-    textarea {
-      flex: 1; background: transparent; border: none; color: var(--text);
-      font-size: 0.93rem; resize: none; max-height: 120px; outline: none; font-family: inherit;
-    }
-    .send-btn { background: var(--text); color: #171717; border: none; border-radius: 999px; padding: 7px 14px; font-weight: 700; }
 
-    /* Call Modal: ไม่ขึ้นข้อความซับไตเติล ไมค์เปิดตลอด */
+    .composer {
+      max-width: 760px;
+      margin: 0 auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 7px 10px 7px 14px;
+      display: flex;
+      align-items: flex-end;
+      gap: 8px;
+    }
+
+    textarea {
+      flex: 1;
+      background: transparent;
+      border: none;
+      color: var(--text);
+      font-size: 0.93rem;
+      resize: none;
+      max-height: 120px;
+      outline: none;
+      font-family: inherit;
+    }
+
+    .send-btn {
+      background: var(--text);
+      color: #171717;
+      border: none;
+      border-radius: 999px;
+      padding: 7px 14px;
+      font-weight: 700;
+    }
+
+    /* หน้าโทรคุย: ไม่ขึ้นซับไตเติล/ข้อความ ไมค์เปิดตลอด */
     #call-modal {
-      display: none; position: fixed; inset: 0;
+      display: none;
+      position: fixed;
+      inset: 0;
       background: radial-gradient(circle at 50% 34%, #252b38 0%, #151922 58%, #090c11 100%);
-      z-index: 60; flex-direction: column; justify-content: space-between; padding: 16px;
+      z-index: 60;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 16px;
     }
-    #call-modal.active { display: flex; }
-    .call-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; z-index: 5; flex-wrap: wrap; }
-    .call-badges { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+
+    #call-modal.active {
+      display: flex;
+    }
+
+    .call-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      z-index: 5;
+      flex-wrap: wrap;
+    }
+
+    .call-badges {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
     .mini-tag {
-      font-size: 0.72rem; padding: 3px 9px; border-radius: 999px;
-      background: rgba(0,0,0,0.65); border: 1px solid var(--border); color: #e4e4e7;
-      max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      font-size: 0.72rem;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(0, 0, 0, 0.65);
+      border: 1px solid var(--border);
+      color: #e4e4e7;
+      max-width: 240px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
-    .call-stage { flex: 1; position: relative; min-height: 0; margin: 8px 0; border-radius: 24px; overflow: hidden; border: 1px solid var(--border); }
-    .call-stage canvas { width: 100%; height: 100%; display: block; }
-    .call-bottom { display: flex; flex-direction: column; gap: 8px; }
-    .call-input-row { display: flex; gap: 8px; }
+
+    .call-stage {
+      flex: 1;
+      position: relative;
+      min-height: 0;
+      margin: 8px 0;
+      border-radius: 24px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+
+    .call-stage canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .call-bottom {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .call-input-row {
+      display: flex;
+      gap: 8px;
+    }
+
     .call-input-row input {
-      flex: 1; background: var(--surface); border: 1px solid var(--border);
-      color: var(--text); border-radius: 10px; padding: 8px 12px; font-size: 0.9rem;
+      flex: 1;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 0.9rem;
     }
   </style>
 </head>
@@ -250,7 +521,12 @@
     <div class="call-bottom">
       <div class="call-input-row">
         <button id="mic-btn" class="mic-live" onclick="toggleMic()">ไมค์เปิดตลอด (กดปิด)</button>
-        <input type="text" id="call-input" placeholder="พูดแทรกได้ หรือพิมพ์ส่งในสาย..." onkeydown="if(event.key==='Enter') sendCallMessage()" />
+        <input
+          type="text"
+          id="call-input"
+          placeholder="พูดแทรกได้ หรือพิมพ์ส่งในสาย..."
+          onkeydown="if(event.key==='Enter') sendCallMessage()"
+        />
         <button class="call-btn" onclick="sendCallMessage()">ส่ง</button>
       </div>
       <button onclick="interruptSpeech()">หยุดพูดทันที</button>
@@ -260,9 +536,9 @@
   <script type="module">
     import { Wllama } from './wllama/index.js';
 
-    const WELCOME_MESSAGE = 'สวัสดีครับ ผมคือ Za-bye ผู้ช่วย AI ออฟไลน์ของคุณที่สร้างโดยไปป์';
+    const WELCOME_MESSAGE = 'สวัสดีครับ ผมคือ Za-bye';
     const PITCH = 1.6;
-    const STORAGE_KEY = 'zabye_chats_v10';
+    const STORAGE_KEY = 'zabye_chats_v13';
     const DB_NAME = 'ZabyeModelStore';
     const STORE_NAME = 'models';
 
@@ -285,19 +561,59 @@
 
     const faceState = {
       mood: 'นิ่งปกติ',
-      browY: 0, browTilt: 0.04, smile: 0.0, eyeOpen: 0.92, blush: 0.18, tilt: 0.0,
-      lookX: 0.0, lookY: 0.0, mouthOpen: 0.06, mouthWidth: 0.92, mouthRound: 0.0,
-      teeth: 0.12, tongue: 0.0, tongueLift: 0.0, press: 0.12
+      browY: 0,
+      browTilt: 0.04,
+      smile: 0.0,
+      eyeOpen: 0.92,
+      blush: 0.18,
+      tilt: 0.0,
+      lookX: 0.0,
+      lookY: 0.0,
+      mouthOpen: 0.06,
+      mouthWidth: 0.92,
+      mouthRound: 0.0,
+      teeth: 0.12,
+      tongue: 0.0,
+      tongueLift: 0.0,
+      press: 0.12
     };
 
     const rig = {
-      lookX: 0, lookY: 0, headX: 0, headY: 0, headRot: 0,
-      hairLagX: 0, hairLagY: 0, hairVelX: 0, hairVelY: 0,
-      blink: 0, blinkTimer: 2.2, isBlinking: false,
-      browY: 0, browTilt: 0.04, smile: 0, eyeOpen: 0.92, blush: 0.18, tilt: 0,
-      open: 0.06, width: 0.92, round: 0, teeth: 0.12, tongue: 0, tongueLift: 0, press: 0.12,
-      lipOpen: 0.06, lipWidth: 0.92, lipRound: 0, lipTeeth: 0.12, lipTongue: 0, lipTongueLift: 0, lipPress: 0.12,
-      breathPhase: 0, microPhase: 0, speaking: false
+      lookX: 0,
+      lookY: 0,
+      headX: 0,
+      headY: 0,
+      headRot: 0,
+      hairLagX: 0,
+      hairLagY: 0,
+      hairVelX: 0,
+      hairVelY: 0,
+      blink: 0,
+      blinkTimer: 2.2,
+      isBlinking: false,
+      browY: 0,
+      browTilt: 0.04,
+      smile: 0,
+      eyeOpen: 0.92,
+      blush: 0.18,
+      tilt: 0,
+      open: 0.06,
+      width: 0.92,
+      round: 0,
+      teeth: 0.12,
+      tongue: 0,
+      tongueLift: 0,
+      press: 0.12,
+      lipOpen: 0.06,
+      lipWidth: 0.92,
+      lipRound: 0,
+      lipTeeth: 0.12,
+      lipTongue: 0,
+      lipTongueLift: 0,
+      lipPress: 0.12,
+      breathPhase: 0,
+      microPhase: 0,
+      speaking: false
     };
 
     let wllama = null;
@@ -307,23 +623,83 @@
     let state = loadState();
     let recognition = null;
     let keepMicOpen = false;
+    let micPermissionBlocked = false;
     let restartTimer = null;
-    let rememberedLang = 'en';
+    let retryCount = 0;
     let cbSeq = 0;
     let lipTimer = null;
     let speechEndTimer = null;
     let speechGenId = 0;
+    let activeSpeechRecordId = null;
 
-    // ความจำคำพูดของ Za-bye เอง (ล่าสุด & ก่อนหน้า)
+    // ประวัติคำพูดของ Za-bye แบบครบถ้วน (ล่าสุด, ก่อนหน้า, สถานะถูกแทรก, แหล่งที่มา)
     const selfSpeechMemory = {
-      history: [WELCOME_MESSAGE],
-      get last() { return this.history[this.history.length - 1] || ''; },
-      get previous() { return this.history[this.history.length - 2] || ''; },
-      record(text) {
+      entries: [
+        {
+          id: 'init_welcome',
+          text: WELCOME_MESSAGE,
+          mood: 'นิ่งปกติ',
+          source: 'system',
+          interrupted: false,
+          timestamp: Date.now()
+        }
+      ],
+      get lastEntry() {
+        return this.entries[this.entries.length - 1] || null;
+      },
+      get previousEntry() {
+        return this.entries[this.entries.length - 2] || null;
+      },
+      get last() {
+        return this.lastEntry ? this.lastEntry.text : '';
+      },
+      get previous() {
+        return this.previousEntry ? this.previousEntry.text : '';
+      },
+      record(text, mood = faceState.mood, source = 'chat') {
         const clean = String(text || '').trim();
-        if (!clean) return;
-        if (this.last !== clean) this.history.push(clean);
-        if (this.history.length > 12) this.history.shift();
+        if (!clean || isGibberish(clean)) return null;
+        const entry = {
+          id: 'sp_' + Date.now() + '_' + (++cbSeq),
+          text: clean,
+          mood: String(mood || 'นิ่งปกติ'),
+          source,
+          interrupted: false,
+          timestamp: Date.now()
+        };
+        const prev = this.lastEntry;
+        if (!prev || prev.text !== clean || prev.source !== source) {
+          this.entries.push(entry);
+          if (this.entries.length > 30) this.entries.shift();
+        }
+        return entry;
+      },
+      markInterrupted(id) {
+        const target = id
+          ? this.entries.find(e => e.id === id)
+          : this.lastEntry;
+        if (target) target.interrupted = true;
+      },
+      syncFromChat(messages) {
+        const assistantMsgs = (messages || [])
+          .filter(m => m.role === 'assistant' && !isGibberish(m.content))
+          .slice(-20);
+        if (!assistantMsgs.length) return;
+        this.entries = assistantMsgs.map((m, idx) => ({
+          id: 'sync_' + idx + '_' + Date.now(),
+          text: String(m.content).trim(),
+          mood: m.mood || 'นิ่งปกติ',
+          source: 'chat-sync',
+          interrupted: false,
+          timestamp: Date.now() - (assistantMsgs.length - idx) * 1000
+        }));
+      },
+      formatRecentForPrompt(limit = 4) {
+        const recent = this.entries.slice(-limit);
+        if (!recent.length) return 'none';
+        return recent
+          .map((e, i) => `#${i + 1} [${e.mood}${e.interrupted ? ',interrupted' : ''}]: "${e.text}"`)
+          .join(' | ');
       }
     };
 
@@ -333,7 +709,9 @@
       const moodEl = document.getElementById('callMoodBadge');
       const vecEl = document.getElementById('callFaceVec');
       if (moodEl) moodEl.textContent = `ความรู้สึก: ${faceState.mood}`;
-      if (vecEl) vecEl.textContent = `brow:${faceState.browY.toFixed(0)} smile:${faceState.smile.toFixed(2)} eye:${faceState.eyeOpen.toFixed(2)}`;
+      if (vecEl) {
+        vecEl.textContent = `brow:${faceState.browY.toFixed(0)} smile:${faceState.smile.toFixed(2)} eye:${faceState.eyeOpen.toFixed(2)}`;
+      }
     }
 
     function applyFreeFormFaceParams(patch, moodLabel) {
@@ -349,29 +727,45 @@
       if ('mouthOpen' in patch) faceState.mouthOpen = clamp(patch.mouthOpen, 0.0, 1.0);
       if ('mouthWidth' in patch) faceState.mouthWidth = clamp(patch.mouthWidth, 0.45, 1.35);
       if ('mouthRound' in patch) faceState.mouthRound = clamp(patch.mouthRound, 0.0, 1.0);
-      if ('teeth' in patch) faceState.teeth = clamp(patch.teeth, 0.0, 1.0);
-      if ('tongue' in patch) faceState.tongue = clamp(patch.tongue, 0.0, 1.0);
-      if ('tongueLift' in patch) faceState.tongueLift = clamp(patch.tongueLift, 0.0, 1.0);
-      if ('press' in patch) faceState.press = clamp(patch.press, 0.0, 1.0);
-      if (moodLabel && String(moodLabel).trim()) faceState.mood = String(moodLabel).trim().slice(0, 28);
+      if (moodLabel && String(moodLabel).trim()) {
+        faceState.mood = String(moodLabel).trim().slice(0, 24);
+      }
       syncFaceBadges();
+    }
+
+    function isGibberish(s) {
+      const t = String(s || '').trim();
+      if (!t) return true;
+      const weirdChars = (t.match(/[^\u0E00-\u0E7Fa-zA-Z0-9\s.,!?ๆ]/g) || []).length;
+      const mixedScripts =
+        (/[ก-๙]/.test(t) && /[óíéáúñ]/i.test(t)) ||
+        /MIII|SHH|MIDD|PAWS|Whitovery/i.test(t);
+      return mixedScripts || weirdChars / Math.max(1, t.length) > 0.22;
     }
 
     function parseFaceCommandsFromText(rawText) {
       let text = String(rawText || '');
       const aliasMap = {
-        brow: 'browY', browy: 'browY', tiltbrow: 'browTilt', browtilt: 'browTilt',
-        smile: 'smile', eye: 'eyeOpen', eyeopen: 'eyeOpen', blush: 'blush',
-        headtilt: 'tilt', tilt: 'tilt', lookx: 'lookX', looky: 'lookY',
-        mouthopen: 'mouthOpen', open: 'mouthOpen', mouthwidth: 'mouthWidth', width: 'mouthWidth',
-        round: 'mouthRound', mouthround: 'mouthRound', teeth: 'teeth', tongue: 'tongue',
-        tonguelift: 'tongueLift', press: 'press'
+        browy: 'browY',
+        browtilt: 'browTilt',
+        smile: 'smile',
+        eyeopen: 'eyeOpen',
+        blush: 'blush',
+        tilt: 'tilt',
+        lookx: 'lookX',
+        looky: 'lookY',
+        mouthopen: 'mouthOpen',
+        mouthwidth: 'mouthWidth',
+        mouthround: 'mouthRound'
       };
+
       const moodMatch = text.match(/\[mood:([^\]]+)\]/i);
       if (moodMatch) {
-        faceState.mood = moodMatch[1].trim().slice(0, 28);
+        const m = moodMatch[1].trim();
+        if (!isGibberish(m)) faceState.mood = m.slice(0, 24);
         text = text.replace(/\[mood:[^\]]+\]/gi, '');
       }
+
       const faceMatches = [...text.matchAll(/\[face:([^\]]+)\]/gi)];
       if (faceMatches.length) {
         const patch = {};
@@ -387,20 +781,9 @@
         applyFreeFormFaceParams(patch);
         text = text.replace(/\[face:[^\]]+\]/gi, '');
       }
-      const emoMatch = text.match(/\[emo:([^\]]+)\]/i);
-      if (emoMatch) {
-        const k = emoMatch[1].trim().toLowerCase();
-        if (k === 'happy') applyFreeFormFaceParams({ browY: -5, browTilt: -0.08, smile: 0.72, blush: 0.48 }, 'ดีใจ');
-        else if (k === 'sad') applyFreeFormFaceParams({ browY: -4, browTilt: 0.25, smile: -0.45, tilt: -0.06 }, 'เศร้า');
-        else if (k === 'angry') applyFreeFormFaceParams({ browY: 7, browTilt: -0.26, smile: -0.32, blush: 0.36 }, 'โกรธ');
-        else if (k === 'shy') applyFreeFormFaceParams({ browY: -2, browTilt: 0.18, smile: 0.34, blush: 0.85, lookX: -0.35 }, 'เขิน');
-        else if (k === 'surprised') applyFreeFormFaceParams({ browY: -13, smile: 0.06, eyeOpen: 1.18, mouthOpen: 0.48 }, 'ตกใจ');
-        else if (k === 'thinking') applyFreeFormFaceParams({ browY: -2, browTilt: 0.16, smile: -0.1, tilt: 0.12, lookX: 0.55, lookY: -0.35 }, 'ครุ่นคิด');
-        else applyFreeFormFaceParams({ browY: 0, browTilt: 0.04, smile: 0, eyeOpen: 0.92, blush: 0.18, tilt: 0 }, k || 'นิ่งปกติ');
-        text = text.replace(/\[emo:[^\]]+\]/gi, '');
-      }
-      syncFaceBadges();
-      return { text: text.replace(/\s+/g, ' ').trim(), mood: faceState.mood };
+
+      text = text.replace(/\[[^\]]+\]/g, '').replace(/\s+/g, ' ').trim();
+      return { text, mood: faceState.mood };
     }
 
     function setLoader(active, msg) {
@@ -412,8 +795,13 @@
 
     function applyMouthCode(code) {
       const m = SOUND_TO_MOUTH[code] || SOUND_TO_MOUTH.X;
-      rig.lipOpen = m.open; rig.lipWidth = m.width; rig.lipRound = m.round;
-      rig.lipTeeth = m.teeth; rig.lipTongue = m.tongue; rig.lipTongueLift = m.tongueLift; rig.lipPress = m.press;
+      rig.lipOpen = m.open;
+      rig.lipWidth = m.width;
+      rig.lipRound = m.round;
+      rig.lipTeeth = m.teeth;
+      rig.lipTongue = m.tongue;
+      rig.lipTongueLift = m.tongueLift;
+      rig.lipPress = m.press;
       const tag = document.getElementById('callVisemeTag');
       if (tag) tag.textContent = `MOUTH: ${code}`;
     }
@@ -444,37 +832,53 @@
 
     function estimateSpeechDurationMs(spoken) {
       const isThai = /[ก-๙]/.test(spoken);
-      return Math.min(18000, Math.max(1100, Array.from(spoken).length * (isThai ? 88 : 66)));
+      return Math.min(14000, Math.max(900, Array.from(spoken).length * (isThai ? 82 : 64)));
     }
 
     function stopAlignedLipSync() {
       rig.speaking = false;
-      if (lipTimer) { clearTimeout(lipTimer); lipTimer = null; }
-      if (speechEndTimer) { clearTimeout(speechEndTimer); speechEndTimer = null; }
+      if (lipTimer) {
+        clearTimeout(lipTimer);
+        lipTimer = null;
+      }
+      if (speechEndTimer) {
+        clearTimeout(speechEndTimer);
+        speechEndTimer = null;
+      }
       applyMouthCode('X');
     }
 
     window.interruptSpeech = () => {
       speechGenId++;
+      if (rig.speaking || activeSpeechRecordId) {
+        selfSpeechMemory.markInterrupted(activeSpeechRecordId);
+      }
+      activeSpeechRecordId = null;
       stopAlignedLipSync();
-      if (window.AndroidTTS && typeof window.AndroidTTS.stop === 'function') window.AndroidTTS.stop();
-      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      if (window.AndroidTTS && typeof window.AndroidTTS.stop === 'function') {
+        window.AndroidTTS.stop();
+      }
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
       const st = document.getElementById('call-status');
       if (st && document.getElementById('call-modal').classList.contains('active')) {
         st.textContent = keepMicOpen ? 'หยุดพูดแล้ว • กำลังฟังคุณแทรก' : 'หยุดพูดแล้ว';
       }
     };
 
-    function speakInCallOnly(rawText) {
+    function speakInCallOnly(rawText, mood) {
       const spoken = formatForSpeech(rawText);
-      if (!spoken) return;
+      if (!spoken || isGibberish(spoken)) return;
       const myGen = ++speechGenId;
-      selfSpeechMemory.record(rawText);
+      const rec = selfSpeechMemory.record(rawText, mood, 'call');
+      activeSpeechRecordId = rec ? rec.id : null;
 
       stopAlignedLipSync();
       rig.speaking = true;
       const seq = sequenceFromText(spoken);
       let idx = 0;
+
       const step = () => {
         if (!rig.speaking || myGen !== speechGenId) return;
         applyMouthCode(seq[idx % seq.length]);
@@ -485,6 +889,7 @@
 
       const finish = () => {
         if (myGen !== speechGenId) return;
+        activeSpeechRecordId = null;
         stopAlignedLipSync();
         const st = document.getElementById('call-status');
         if (st && document.getElementById('call-modal').classList.contains('active')) {
@@ -497,62 +902,117 @@
         speechEndTimer = setTimeout(finish, estimateSpeechDurationMs(spoken));
         return;
       }
+
       if ('speechSynthesis' in window) {
         window.speechSynthesis.cancel();
         const u = new SpeechSynthesisUtterance(spoken);
         u.pitch = PITCH;
-        u.onboundary = () => {
-          if (rig.speaking && myGen === speechGenId) applyMouthCode(seq[Math.floor(Math.random() * seq.length)]);
-        };
         u.onend = finish;
         u.onerror = finish;
         window.speechSynthesis.speak(u);
-        speechEndTimer = setTimeout(finish, estimateSpeechDurationMs(spoken) + 1200);
+        speechEndTimer = setTimeout(finish, estimateSpeechDurationMs(spoken) + 1000);
       } else {
         speechEndTimer = setTimeout(finish, estimateSpeechDurationMs(spoken));
       }
     }
 
     function drawEye(ctx, cx, cy, s) {
-      const ew = 36 * s, openFactor = Math.max(0.02, rig.eyeOpen * (1 - rig.blink)), eh = 15 * s * openFactor;
-      ctx.save(); ctx.translate(cx, cy); ctx.save();
-      ctx.beginPath(); ctx.moveTo(-ew, 1.5 * s); ctx.quadraticCurveTo(0, -eh * 1.12, ew, -1.2 * s);
-      ctx.quadraticCurveTo(0, eh * 0.96, -ew, 1.5 * s); ctx.closePath(); ctx.clip();
+      const ew = 36 * s;
+      const openFactor = Math.max(0.02, rig.eyeOpen * (1 - rig.blink));
+      const eh = 15 * s * openFactor;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(-ew, 1.5 * s);
+      ctx.quadraticCurveTo(0, -eh * 1.12, ew, -1.2 * s);
+      ctx.quadraticCurveTo(0, eh * 0.96, -ew, 1.5 * s);
+      ctx.closePath();
+      ctx.clip();
+
       const sGrad = ctx.createLinearGradient(0, -eh, 0, eh);
-      sGrad.addColorStop(0, '#cfd4dd'); sGrad.addColorStop(0.45, '#f8f9fb'); sGrad.addColorStop(1, '#dfd6d4');
-      ctx.fillStyle = sGrad; ctx.fillRect(-ew - 6, -eh - 6, ew * 2 + 12, eh * 2 + 12);
-      const ix = rig.lookX * 8.5 * s, iy = rig.lookY * 4.5 * s + 0.6 * s, ir = 11.8 * s;
+      sGrad.addColorStop(0, '#cfd4dd');
+      sGrad.addColorStop(0.45, '#f8f9fb');
+      sGrad.addColorStop(1, '#dfd6d4');
+      ctx.fillStyle = sGrad;
+      ctx.fillRect(-ew - 6, -eh - 6, ew * 2 + 12, eh * 2 + 12);
+
+      const ix = rig.lookX * 8.5 * s;
+      const iy = rig.lookY * 4.5 * s + 0.6 * s;
+      const ir = 11.8 * s;
       const iGrad = ctx.createRadialGradient(ix, iy, 1.5 * s, ix, iy, ir);
-      iGrad.addColorStop(0, '#0f0e10'); iGrad.addColorStop(0.45, '#2a2426'); iGrad.addColorStop(1, '#110e10');
-      ctx.fillStyle = iGrad; ctx.beginPath(); ctx.arc(ix, iy, ir, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#060507'; ctx.beginPath(); ctx.arc(ix, iy, ir * 0.44, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = 'rgba(255,255,255,0.96)'; ctx.beginPath();
-      ctx.ellipse(ix - 3.6 * s, iy - 3.8 * s, 3.3 * s, 2.1 * s, -0.35, 0, Math.PI * 2); ctx.fill();
+      iGrad.addColorStop(0, '#0f0e10');
+      iGrad.addColorStop(0.45, '#2a2426');
+      iGrad.addColorStop(1, '#110e10');
+      ctx.fillStyle = iGrad;
+      ctx.beginPath();
+      ctx.arc(ix, iy, ir, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#060507';
+      ctx.beginPath();
+      ctx.arc(ix, iy, ir * 0.44, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = 'rgba(255,255,255,0.96)';
+      ctx.beginPath();
+      ctx.ellipse(ix - 3.6 * s, iy - 3.8 * s, 3.3 * s, 2.1 * s, -0.35, 0, Math.PI * 2);
+      ctx.fill();
       ctx.restore();
-      ctx.strokeStyle = '#151214'; ctx.lineWidth = Math.max(1.5, 3.2 * s); ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.moveTo(-ew, 1.5 * s); ctx.quadraticCurveTo(0, -eh * 1.15, ew, -1.2 * s); ctx.stroke();
+
+      ctx.strokeStyle = '#151214';
+      ctx.lineWidth = Math.max(1.5, 3.2 * s);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-ew, 1.5 * s);
+      ctx.quadraticCurveTo(0, -eh * 1.15, ew, -1.2 * s);
+      ctx.stroke();
       ctx.restore();
     }
 
     function drawMouth(ctx, cx, cy, s) {
-      const open = rig.open, wScale = rig.width * (1 - rig.round * 0.26) * (1 + Math.max(0, rig.smile) * 0.14);
-      const w = 29 * s * wScale, h = Math.max(1.4, open * 22 * s);
-      const smileOff = rig.smile * 7.2 * s, pressOff = rig.press * 2.6 * s;
-      ctx.save(); ctx.translate(cx, cy);
+      const open = rig.open;
+      const wScale = rig.width * (1 - rig.round * 0.26) * (1 + Math.max(0, rig.smile) * 0.14);
+      const w = 29 * s * wScale;
+      const h = Math.max(1.4, open * 22 * s);
+      const smileOff = rig.smile * 7.2 * s;
+      const pressOff = rig.press * 2.6 * s;
+
+      ctx.save();
+      ctx.translate(cx, cy);
       if (open > 0.05) {
         ctx.save();
-        ctx.beginPath(); ctx.moveTo(-w, -smileOff * 0.35); ctx.quadraticCurveTo(0, -h * 0.54 - smileOff * 0.45, w, -smileOff * 0.35);
-        ctx.quadraticCurveTo(0, h * 0.98 + pressOff, -w, -smileOff * 0.35); ctx.closePath();
-        ctx.fillStyle = '#24070c'; ctx.fill(); ctx.clip();
-        if (rig.teeth > 0.08) { ctx.fillStyle = '#f7f3ef'; ctx.fillRect(-w * 0.85, -h * 0.54, w * 1.7, Math.min(h * 0.52, 9.6 * s * rig.teeth)); }
+        ctx.beginPath();
+        ctx.moveTo(-w, -smileOff * 0.35);
+        ctx.quadraticCurveTo(0, -h * 0.54 - smileOff * 0.45, w, -smileOff * 0.35);
+        ctx.quadraticCurveTo(0, h * 0.98 + pressOff, -w, -smileOff * 0.35);
+        ctx.closePath();
+        ctx.fillStyle = '#24070c';
+        ctx.fill();
+        ctx.clip();
+
+        if (rig.teeth > 0.08) {
+          ctx.fillStyle = '#f7f3ef';
+          ctx.fillRect(-w * 0.85, -h * 0.54, w * 1.7, Math.min(h * 0.52, 9.6 * s * rig.teeth));
+        }
         if (rig.tongue > 0.08 || rig.tongueLift > 0.08) {
           const liftY = h * (0.86 - rig.tongueLift * 0.64);
-          ctx.fillStyle = '#d47472'; ctx.beginPath(); ctx.moveTo(-w * 0.7, h * 0.98); ctx.quadraticCurveTo(0, liftY - 6 * s, w * 0.7, h * 0.98); ctx.closePath(); ctx.fill();
+          ctx.fillStyle = '#d47472';
+          ctx.beginPath();
+          ctx.moveTo(-w * 0.7, h * 0.98);
+          ctx.quadraticCurveTo(0, liftY - 6 * s, w * 0.7, h * 0.98);
+          ctx.closePath();
+          ctx.fill();
         }
         ctx.restore();
       }
-      ctx.strokeStyle = '#b4746b'; ctx.lineWidth = Math.max(2, 3.2 * s); ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.moveTo(-w, -smileOff * 0.35); ctx.quadraticCurveTo(0, -h * 0.54 - smileOff * 0.45, w, -smileOff * 0.35); ctx.stroke();
+      ctx.strokeStyle = '#b4746b';
+      ctx.lineWidth = Math.max(2, 3.2 * s);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-w, -smileOff * 0.35);
+      ctx.quadraticCurveTo(0, -h * 0.54 - smileOff * 0.45, w, -smileOff * 0.35);
+      ctx.stroke();
       ctx.restore();
     }
 
@@ -561,38 +1021,135 @@
       const wrap = canvasEl?.parentElement;
       if (!canvasEl || !wrap) return;
       const rect = wrap.getBoundingClientRect();
-      const w = Math.max(200, rect.width), h = Math.max(180, rect.height);
+      const w = Math.max(200, rect.width);
+      const h = Math.max(180, rect.height);
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
       if (canvasEl.width !== Math.round(w * dpr) || canvasEl.height !== Math.round(h * dpr)) {
-        canvasEl.width = Math.round(w * dpr); canvasEl.height = Math.round(h * dpr);
+        canvasEl.width = Math.round(w * dpr);
+        canvasEl.height = Math.round(h * dpr);
       }
+
       const ctx = canvasEl.getContext('2d');
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+
       const s = Math.min(w / 430, h / 560);
-      ctx.save(); ctx.translate(w * 0.5, h * 0.53); ctx.scale(s, s);
-      ctx.fillStyle = '#181c24'; ctx.beginPath(); ctx.moveTo(-290, 460); ctx.quadraticCurveTo(-120, 224, 0, 286); ctx.quadraticCurveTo(120, 224, 290, 460); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = '#ebd0c4'; ctx.fillRect(-54, 150, 108, 120);
-      ctx.save(); ctx.translate(rig.headX * 0.65, 138 + rig.headY * 0.45 + breath * 0.25); ctx.rotate(rig.headRot); ctx.translate(0, -138);
-      ctx.save(); ctx.translate(rig.hairLagX * 0.5, rig.hairLagY * 0.5); ctx.fillStyle = '#151113'; ctx.beginPath(); ctx.moveTo(-168, -68); ctx.quadraticCurveTo(0, -256, 168, -68); ctx.lineTo(188, 195); ctx.lineTo(-188, 195); ctx.closePath(); ctx.fill(); ctx.restore();
-      ctx.fillStyle = '#f5ddd3'; ctx.beginPath(); ctx.moveTo(-122, -96); ctx.bezierCurveTo(-130, 34, -102, 114, -40, 168); ctx.quadraticCurveTo(0, 198, 40, 168); ctx.bezierCurveTo(102, 114, 130, 34, 122, -96); ctx.quadraticCurveTo(0, -196, -122, -96); ctx.closePath(); ctx.fill();
-      [-74, 74].forEach(bx => { const bg = ctx.createRadialGradient(bx, 34, 2, bx, 34, 42); bg.addColorStop(0, `rgba(224, 118, 122, ${rig.blush * 0.48})`); bg.addColorStop(1, 'rgba(224, 118, 122, 0)'); ctx.fillStyle = bg; ctx.beginPath(); ctx.arc(bx, 34, 42, 0, Math.PI * 2); ctx.fill(); });
-      [-1, 1].forEach(side => { ctx.save(); ctx.translate(side * 50, -30 + rig.browY); ctx.rotate(side * rig.browTilt); ctx.fillStyle = '#1c1618'; ctx.fillRect(-34, -2, 68, 5); ctx.restore(); });
-      drawEye(ctx, -50, 2, s); drawEye(ctx, 50, 2, s); drawMouth(ctx, 0, 108, s);
-      ctx.save(); ctx.translate(rig.hairLagX, rig.hairLagY); ctx.fillStyle = '#191416'; ctx.beginPath(); ctx.moveTo(-166, -24); ctx.bezierCurveTo(-188, -245, 188, -245, 168, -18); ctx.lineTo(124, 105); ctx.lineTo(68, 66); ctx.lineTo(0, -45); ctx.lineTo(-68, 78); ctx.lineTo(-124, 105); ctx.closePath(); ctx.fill(); ctx.restore();
-      ctx.restore(); ctx.restore();
+      ctx.save();
+      ctx.translate(w * 0.5, h * 0.53);
+      ctx.scale(s, s);
+
+      ctx.fillStyle = '#181c24';
+      ctx.beginPath();
+      ctx.moveTo(-290, 460);
+      ctx.quadraticCurveTo(-120, 224, 0, 286);
+      ctx.quadraticCurveTo(120, 224, 290, 460);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = '#ebd0c4';
+      ctx.fillRect(-54, 150, 108, 120);
+
+      ctx.save();
+      ctx.translate(rig.headX * 0.65, 138 + rig.headY * 0.45 + breath * 0.25);
+      ctx.rotate(rig.headRot);
+      ctx.translate(0, -138);
+
+      ctx.save();
+      ctx.translate(rig.hairLagX * 0.5, rig.hairLagY * 0.5);
+      ctx.fillStyle = '#151113';
+      ctx.beginPath();
+      ctx.moveTo(-168, -68);
+      ctx.quadraticCurveTo(0, -256, 168, -68);
+      ctx.lineTo(188, 195);
+      ctx.lineTo(-188, 195);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      ctx.fillStyle = '#f5ddd3';
+      ctx.beginPath();
+      ctx.moveTo(-122, -96);
+      ctx.bezierCurveTo(-130, 34, -102, 114, -40, 168);
+      ctx.quadraticCurveTo(0, 198, 40, 168);
+      ctx.bezierCurveTo(102, 114, 130, 34, 122, -96);
+      ctx.quadraticCurveTo(0, -196, -122, -96);
+      ctx.closePath();
+      ctx.fill();
+
+      [-74, 74].forEach(bx => {
+        const bg = ctx.createRadialGradient(bx, 34, 2, bx, 34, 42);
+        bg.addColorStop(0, `rgba(224, 118, 122, ${rig.blush * 0.48})`);
+        bg.addColorStop(1, 'rgba(224, 118, 122, 0)');
+        ctx.fillStyle = bg;
+        ctx.beginPath();
+        ctx.arc(bx, 34, 42, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      [-1, 1].forEach(side => {
+        ctx.save();
+        ctx.translate(side * 50, -30 + rig.browY);
+        ctx.rotate(side * rig.browTilt);
+        ctx.fillStyle = '#1c1618';
+        ctx.fillRect(-34, -2, 68, 5);
+        ctx.restore();
+      });
+
+      drawEye(ctx, -50, 2, s);
+      drawEye(ctx, 50, 2, s);
+      drawMouth(ctx, 0, 108, s);
+
+      ctx.save();
+      ctx.translate(rig.hairLagX, rig.hairLagY);
+      ctx.fillStyle = '#191416';
+      ctx.beginPath();
+      ctx.moveTo(-166, -24);
+      ctx.bezierCurveTo(-188, -245, 188, -245, 168, -18);
+      ctx.lineTo(124, 105);
+      ctx.lineTo(68, 66);
+      ctx.lineTo(0, -45);
+      ctx.lineTo(-68, 78);
+      ctx.lineTo(-124, 105);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      ctx.restore();
+      ctx.restore();
     }
 
     let lastFrame = performance.now();
     function loop(now) {
-      const dt = Math.min(0.05, (now - lastFrame) / 1000); lastFrame = now; rig.microPhase += dt;
-      if (!rig.isBlinking) { rig.blinkTimer -= dt; if (rig.blinkTimer <= 0) rig.isBlinking = true; }
-      else { rig.blink += dt * 11; if (rig.blink >= 1) { rig.blink = 1; rig.isBlinking = false; rig.blinkTimer = 2.0 + Math.random() * 3.0; } }
-      if (!rig.isBlinking && rig.blink > 0) rig.blink = Math.max(0, rig.blink - dt * 9);
+      const dt = Math.min(0.05, (now - lastFrame) / 1000);
+      lastFrame = now;
+      rig.microPhase += dt;
+
+      if (!rig.isBlinking) {
+        rig.blinkTimer -= dt;
+        if (rig.blinkTimer <= 0) rig.isBlinking = true;
+      } else {
+        rig.blink += dt * 11;
+        if (rig.blink >= 1) {
+          rig.blink = 1;
+          rig.isBlinking = false;
+          rig.blinkTimer = 2.0 + Math.random() * 3.0;
+        }
+      }
+      if (!rig.isBlinking && rig.blink > 0) {
+        rig.blink = Math.max(0, rig.blink - dt * 9);
+      }
+
       const sm = 1 - Math.exp(-dt * 11);
-      rig.lookX += (faceState.lookX - rig.lookX) * sm; rig.lookY += (faceState.lookY - rig.lookY) * sm;
-      rig.browY += (faceState.browY - rig.browY) * sm; rig.browTilt += (faceState.browTilt - rig.browTilt) * sm;
-      rig.smile += (faceState.smile - rig.smile) * sm; rig.eyeOpen += (faceState.eyeOpen - rig.eyeOpen) * sm;
-      rig.blush += (faceState.blush - rig.blush) * sm; rig.tilt += (faceState.tilt - rig.tilt) * sm;
+      rig.lookX += (faceState.lookX - rig.lookX) * sm;
+      rig.lookY += (faceState.lookY - rig.lookY) * sm;
+      rig.browY += (faceState.browY - rig.browY) * sm;
+      rig.browTilt += (faceState.browTilt - rig.browTilt) * sm;
+      rig.smile += (faceState.smile - rig.smile) * sm;
+      rig.eyeOpen += (faceState.eyeOpen - rig.eyeOpen) * sm;
+      rig.blush += (faceState.blush - rig.blush) * sm;
+      rig.tilt += (faceState.tilt - rig.tilt) * sm;
+
       const vs = 1 - Math.exp(-dt * 22);
       rig.open += ((rig.speaking ? Math.max(faceState.mouthOpen, rig.lipOpen) : faceState.mouthOpen) - rig.open) * vs;
       rig.width += ((rig.speaking ? rig.lipWidth : faceState.mouthWidth) - rig.width) * vs;
@@ -601,94 +1158,129 @@
       rig.tongue += ((rig.speaking ? Math.max(faceState.tongue, rig.lipTongue) : faceState.tongue) - rig.tongue) * vs;
       rig.tongueLift += ((rig.speaking ? Math.max(faceState.tongueLift, rig.lipTongueLift) : faceState.tongueLift) - rig.tongueLift) * vs;
       rig.press += ((rig.speaking ? rig.lipPress : faceState.press) - rig.press) * vs;
+
       rig.breathPhase += dt * 1.7;
       const breath = Math.sin(rig.breathPhase) * 3.2;
-      const tHeadX = rig.lookX * 12, tHeadY = rig.lookY * 8 + breath * 0.35, tHeadRot = -rig.lookX * 0.055 + rig.tilt + (rig.speaking ? Math.sin(rig.microPhase * 8.0) * 0.04 : 0);
-      rig.headX += (tHeadX - rig.headX) * (1 - Math.exp(-dt * 8)); rig.headY += (tHeadY - rig.headY) * (1 - Math.exp(-dt * 8)); rig.headRot += (tHeadRot - rig.headRot) * (1 - Math.exp(-dt * 8));
+      const tHeadX = rig.lookX * 12;
+      const tHeadY = rig.lookY * 8 + breath * 0.35;
+      const tHeadRot = -rig.lookX * 0.055 + rig.tilt + (rig.speaking ? Math.sin(rig.microPhase * 8.0) * 0.04 : 0);
+
+      rig.headX += (tHeadX - rig.headX) * (1 - Math.exp(-dt * 8));
+      rig.headY += (tHeadY - rig.headY) * (1 - Math.exp(-dt * 8));
+      rig.headRot += (tHeadRot - rig.headRot) * (1 - Math.exp(-dt * 8));
+
       rig.hairVelX += ((tHeadX - rig.headX - rig.hairLagX) * 120 - rig.hairVelX * 14) * dt;
       rig.hairVelY += ((tHeadY - rig.headY - rig.hairLagY) * 120 - rig.hairVelY * 14) * dt;
-      rig.hairLagX += rig.hairVelX * dt; rig.hairLagY += rig.hairVelY * dt;
-      if (document.getElementById('call-modal').classList.contains('active')) renderCallAvatar(breath);
+      rig.hairLagX += rig.hairVelX * dt;
+      rig.hairLagY += rig.hairVelY * dt;
+
+      if (document.getElementById('call-modal').classList.contains('active')) {
+        renderCallAvatar(breath);
+      }
       requestAnimationFrame(loop);
     }
     requestAnimationFrame(loop);
 
-    function hasNativeLlm() { return !!(window.AndroidLLM && typeof window.AndroidLLM.isAvailable === 'function' && window.AndroidLLM.isAvailable()); }
-    function hasNativeTranslate() { return !!(window.AndroidTranslate && typeof window.AndroidTranslate.isAvailable === 'function' && window.AndroidTranslate.isAvailable()); }
-    function fallbackDetectLang(text) {
+    // --- Translation Pipeline (แยกออกจาก prompt โดยสมบูรณ์) ---
+    function hasNativeLlm() {
+      return !!(window.AndroidLLM && typeof window.AndroidLLM.isAvailable === 'function' && window.AndroidLLM.isAvailable());
+    }
+
+    function hasNativeTranslate() {
+      return !!(window.AndroidTranslate && typeof window.AndroidTranslate.isAvailable === 'function' && window.AndroidTranslate.isAvailable());
+    }
+
+    function detectLangCode(text) {
       if (/[\u0E00-\u0E7F]/.test(text)) return 'th';
       if (/[\u3040-\u30FF]/.test(text)) return 'ja';
       if (/[\uAC00-\uD7AF]/.test(text)) return 'ko';
       if (/[\u4E00-\u9FFF]/.test(text)) return 'zh';
       return 'en';
     }
-    function callNativeIdentifyLanguage(text) {
+
+    function translateViaBridge(text, src, tgt) {
       return new Promise(resolve => {
-        if (!hasNativeTranslate() || typeof window.AndroidTranslate.detectLanguage !== 'function') return resolve(fallbackDetectLang(text));
-        const cb = `_zabye_lang_${++cbSeq}`;
-        const t = setTimeout(() => { delete window[cb]; resolve(fallbackDetectLang(text)); }, 3500);
-        window[cb] = code => { clearTimeout(t); delete window[cb]; resolve(code || fallbackDetectLang(text)); };
-        try { window.AndroidTranslate.detectLanguage(text, cb); } catch (_) { clearTimeout(t); delete window[cb]; resolve(fallbackDetectLang(text)); }
-      });
-    }
-    function callNativeTranslate(text, src, tgt) {
-      return new Promise(resolve => {
-        if (src === tgt || !text.trim() || !hasNativeTranslate() || typeof window.AndroidTranslate.translateText !== 'function') return resolve(text);
+        if (!text || src === tgt || !hasNativeTranslate() || typeof window.AndroidTranslate.translateText !== 'function') {
+          return resolve(text);
+        }
         const cb = `_zabye_tr_${++cbSeq}`;
-        const t = setTimeout(() => { delete window[cb]; resolve(text); }, 7000);
-        window[cb] = out => { clearTimeout(t); delete window[cb]; resolve(out || text); };
-        try { window.AndroidTranslate.translateText(text, src, tgt, cb); } catch (_) { clearTimeout(t); delete window[cb]; resolve(text); }
+        const t = setTimeout(() => {
+          delete window[cb];
+          resolve(text);
+        }, 2500);
+        window[cb] = out => {
+          clearTimeout(t);
+          delete window[cb];
+          resolve(out || text);
+        };
+        try {
+          window.AndroidTranslate.translateText(text, src, tgt, cb);
+        } catch (_) {
+          clearTimeout(t);
+          delete window[cb];
+          resolve(text);
+        }
       });
-    }
-    async function resolveUserLanguage(text) {
-      const letters = String(text || '').match(/[\p{L}]/gu) || [];
-      if (!letters.length) { rememberedLang = 'en'; return { lang: 'en', useTranslation: false }; }
-      const en = String(text || '').match(/[A-Za-z]/g) || [];
-      if ((letters.length - en.length) / letters.length < 0.7) { rememberedLang = 'en'; return { lang: 'en', useTranslation: false }; }
-      const det = await callNativeIdentifyLanguage(text);
-      rememberedLang = det && det !== 'und' ? det : fallbackDetectLang(text);
-      return { lang: rememberedLang, useTranslation: true };
     }
 
+    // --- Storage & Model Loading ---
     function openModelDB() {
       return new Promise((resolve, reject) => {
         const req = indexedDB.open(DB_NAME, 1);
-        req.onupgradeneeded = () => { if (!req.result.objectStoreNames.contains(STORE_NAME)) req.result.createObjectStore(STORE_NAME); };
-        req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error);
+        req.onupgradeneeded = () => {
+          if (!req.result.objectStoreNames.contains(STORE_NAME)) {
+            req.result.createObjectStore(STORE_NAME);
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
       });
     }
+
     async function saveModelBlob(file) {
       const db = await openModelDB();
       return new Promise((resolve, reject) => {
         const tx = db.transaction(STORE_NAME, 'readwrite');
         tx.objectStore(STORE_NAME).put({ name: file.name, blob: file }, 'active_model');
-        tx.oncomplete = resolve; tx.onerror = () => reject(tx.error);
+        tx.oncomplete = resolve;
+        tx.onerror = () => reject(tx.error);
       });
     }
+
     async function getSavedModelRecord() {
       const db = await openModelDB();
       return new Promise((resolve, reject) => {
         const tx = db.transaction(STORE_NAME, 'readonly');
         const req = tx.objectStore(STORE_NAME).get('active_model');
-        req.onsuccess = () => resolve(req.result || null); req.onerror = () => reject(req.error);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => reject(req.error);
       });
     }
+
     function arrayBufferToBase64(buf) {
-      const bytes = new Uint8Array(buf); let bin = '';
-      for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+      const bytes = new Uint8Array(buf);
+      let bin = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) {
+        bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+      }
       return btoa(bin);
     }
+
     async function writeFileToNativeStorage(file) {
-      const total = file.size; let offset = 0, first = true;
+      const total = file.size;
+      let offset = 0;
+      let first = true;
       while (offset < total) {
         const slice = file.slice(offset, Math.min(total, offset + 1048576));
         const savedPath = window.AndroidLLM.saveModelBase64Chunk(arrayBufferToBase64(await slice.arrayBuffer()), !first);
         if (!savedPath) return '';
-        first = false; offset += 1048576;
+        first = false;
+        offset += 1048576;
         setLoader(true, `กำลังบันทึก ${file.name} (${Math.min(100, Math.round((offset / total) * 100))}%)...`);
       }
       return window.AndroidLLM.loadSavedModel(1024, 4);
     }
+
     async function initModelFromFile(file, fileName, announce) {
       const pill = document.getElementById('status-pill');
       setLoader(true, `กำลังโหลด ${fileName}...`);
@@ -696,107 +1288,213 @@
         if (hasNativeLlm()) {
           const loaded = await writeFileToNativeStorage(file);
           if (loaded) {
-            useNativeLlm = true; isModelLoaded = true; pill.classList.add('ready'); pill.textContent = 'พร้อมใช้งานออฟไลน์';
+            useNativeLlm = true;
+            isModelLoaded = true;
+            pill.classList.add('ready');
+            pill.textContent = 'พร้อมใช้งานออฟไลน์';
             document.getElementById('model-banner').style.display = 'none';
-            if (announce) { const chat = getActiveChat(); chat.messages.push({ role: 'assistant', mood: 'โล่งใจ', content: 'บันทึกไฟล์เรียบร้อยแล้วครับ' }); saveState(); render(); }
+            if (announce) {
+              const chat = getActiveChat();
+              chat.messages.push({ role: 'assistant', mood: 'โล่งใจ', content: 'บันทึกไฟล์เรียบร้อยแล้วครับ' });
+              saveState();
+              render();
+            }
             return;
           }
         }
-        useNativeLlm = false; await saveModelBlob(file);
+        useNativeLlm = false;
+        await saveModelBlob(file);
         if (wllama) await wllama.exit();
         wllama = new Wllama(CONFIG_PATHS);
         const opts = { n_ctx: 512, n_threads: 2 };
         if (typeof wllama.loadModelFromFile === 'function') await wllama.loadModelFromFile([file], opts);
         else await wllama.loadModel([file], opts);
-        isModelLoaded = true; pill.classList.add('ready'); pill.textContent = 'พร้อมใช้งานออฟไลน์';
+        isModelLoaded = true;
+        pill.classList.add('ready');
+        pill.textContent = 'พร้อมใช้งานออฟไลน์';
         document.getElementById('model-banner').style.display = 'none';
       } catch (err) {
-        pill.textContent = 'รอเลือกไฟล์'; document.getElementById('model-status-text').textContent = `โหลดไม่สำเร็จ: ${err?.message || err}`;
-      } finally { setLoader(false); }
+        pill.textContent = 'รอเลือกไฟล์';
+        document.getElementById('model-status-text').textContent = `โหลดไม่สำเร็จ: ${err?.message || err}`;
+      } finally {
+        setLoader(false);
+      }
     }
+
     (async () => {
       setLoader(true, 'กำลังตรวจสอบโมเดลที่บันทึกไว้...');
       try {
         if (hasNativeLlm() && typeof window.AndroidLLM.loadSavedModel === 'function') {
           const path = window.AndroidLLM.loadSavedModel(1024, 4);
-          if (path) { useNativeLlm = true; isModelLoaded = true; document.getElementById('status-pill').classList.add('ready'); document.getElementById('status-pill').textContent = 'พร้อมใช้งานออฟไลน์'; document.getElementById('model-banner').style.display = 'none'; return; }
+          if (path) {
+            useNativeLlm = true;
+            isModelLoaded = true;
+            document.getElementById('status-pill').classList.add('ready');
+            document.getElementById('status-pill').textContent = 'พร้อมใช้งานออฟไลน์';
+            document.getElementById('model-banner').style.display = 'none';
+            return;
+          }
         }
         const saved = await getSavedModelRecord();
-        if (saved && saved.blob) { await initModelFromFile(new File([saved.blob], saved.name || 'model.gguf'), saved.name || 'model.gguf', false); return; }
-        document.getElementById('status-pill').textContent = 'รอเลือกไฟล์'; document.getElementById('model-status-text').textContent = 'เลือกไฟล์ครั้งเดียว ระบบจะจำไว้ใช้ต่อ';
-      } finally { setLoader(false); }
+        if (saved && saved.blob) {
+          await initModelFromFile(new File([saved.blob], saved.name || 'model.gguf'), saved.name || 'model.gguf', false);
+          return;
+        }
+        document.getElementById('status-pill').textContent = 'รอเลือกไฟล์';
+        document.getElementById('model-status-text').textContent = 'เลือกไฟล์ครั้งเดียว ระบบจะจำไว้ใช้ต่อ';
+      } finally {
+        setLoader(false);
+      }
     })();
 
     function loadState() {
-      try { const raw = JSON.parse(localStorage.getItem(STORAGE_KEY)); if (raw && Array.isArray(raw.chats) && raw.chats.length) return raw; } catch (_) {}
+      try {
+        const raw = JSON.parse(localStorage.getItem(STORAGE_KEY));
+        if (raw && Array.isArray(raw.chats) && raw.chats.length) return raw;
+      } catch (_) {}
       const id = 'c_' + Date.now();
-      return { activeId: id, chats: [{ id, title: 'แชทกับ Za-bye', messages: [{ role: 'assistant', mood: 'นิ่งปกติ', content: WELCOME_MESSAGE }] }] };
+      return {
+        activeId: id,
+        chats: [
+          {
+            id,
+            title: 'แชทกับ Za-bye',
+            messages: [{ role: 'assistant', mood: 'นิ่งปกติ', content: WELCOME_MESSAGE }]
+          }
+        ]
+      };
     }
-    function saveState() { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
-    function getActiveChat() { return state.chats.find(c => c.id === state.activeId) || state.chats[0]; }
 
-    window.openSidebar = () => { document.getElementById('sidebar').classList.remove('closed'); document.getElementById('sidebar-backdrop').classList.add('active'); };
-    window.closeSidebar = () => { document.getElementById('sidebar').classList.add('closed'); document.getElementById('sidebar-backdrop').classList.remove('active'); };
-    window.triggerFilePicker = () => { const inp = document.getElementById('gguf-input'); inp.value = ''; inp.click(); };
-    window.onSelectModelFile = async e => { const f = e.target.files?.[0]; if (f) await initModelFromFile(f, f.name, true); };
-    window.createNewChat = () => { const id = 'c_' + Date.now(); state.chats.unshift({ id, title: 'แชทใหม่', messages: [{ role: 'assistant', mood: 'นิ่งปกติ', content: WELCOME_MESSAGE }] }); state.activeId = id; saveState(); render(); closeSidebar(); };
-    window.switchChat = id => { state.activeId = id; saveState(); render(); closeSidebar(); };
-    window.duplicateCurrentChat = () => { const s = getActiveChat(); const id = 'c_' + Date.now(); state.chats.unshift({ id, title: s.title + ' (สำเนา)', messages: s.messages.map(m => ({ ...m })) }); state.activeId = id; saveState(); render(); closeSidebar(); };
-    window.deleteCurrentChat = () => {
-      if (state.chats.length === 1) state.chats[0].messages = [{ role: 'assistant', mood: 'นิ่งปกติ', content: WELCOME_MESSAGE }];
-      else { state.chats = state.chats.filter(c => c.id !== state.activeId); state.activeId = state.chats[0].id; }
-      saveState(); render();
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function getActiveChat() {
+      return state.chats.find(c => c.id === state.activeId) || state.chats[0];
+    }
+
+    window.openSidebar = () => {
+      document.getElementById('sidebar').classList.remove('closed');
+      document.getElementById('sidebar-backdrop').classList.add('active');
     };
 
-    function buildFreeFacePrompt(englishUserText) {
-      const vec = `browY=${faceState.browY.toFixed(1)},browTilt=${faceState.browTilt.toFixed(2)},smile=${faceState.smile.toFixed(2)},eyeOpen=${faceState.eyeOpen.toFixed(2)},blush=${faceState.blush.toFixed(2)},tilt=${faceState.tilt.toFixed(2)},lookX=${faceState.lookX.toFixed(2)},lookY=${faceState.lookY.toFixed(2)},mouthOpen=${faceState.mouthOpen.toFixed(2)}`;
+    window.closeSidebar = () => {
+      document.getElementById('sidebar').classList.add('closed');
+      document.getElementById('sidebar-backdrop').classList.remove('active');
+    };
+
+    window.triggerFilePicker = () => {
+      const inp = document.getElementById('gguf-input');
+      inp.value = '';
+      inp.click();
+    };
+
+    window.onSelectModelFile = async e => {
+      const f = e.target.files?.[0];
+      if (f) await initModelFromFile(f, f.name, true);
+    };
+
+    window.createNewChat = () => {
+      const id = 'c_' + Date.now();
+      state.chats.unshift({
+        id,
+        title: 'แชทใหม่',
+        messages: [{ role: 'assistant', mood: 'นิ่งปกติ', content: WELCOME_MESSAGE }]
+      });
+      state.activeId = id;
+      saveState();
+      render();
+      closeSidebar();
+    };
+
+    window.switchChat = id => {
+      state.activeId = id;
+      saveState();
+      render();
+      closeSidebar();
+    };
+
+    window.duplicateCurrentChat = () => {
+      const s = getActiveChat();
+      const id = 'c_' + Date.now();
+      state.chats.unshift({
+        id,
+        title: s.title + ' (สำเนา)',
+        messages: s.messages.map(m => ({ ...m }))
+      });
+      state.activeId = id;
+      saveState();
+      render();
+      closeSidebar();
+    };
+
+    window.deleteCurrentChat = () => {
+      if (state.chats.length === 1) {
+        state.chats[0].messages = [{ role: 'assistant', mood: 'นิ่งปกติ', content: WELCOME_MESSAGE }];
+      } else {
+        state.chats = state.chats.filter(c => c.id !== state.activeId);
+        state.activeId = state.chats[0].id;
+      }
+      saveState();
+      render();
+    };
+
+    function buildModelPrompt(englishUserInput) {
       return [
         '<|im_start|>system',
-        'You are Za-bye. Control your own face with free numbers.',
-        `Your last spoken line: "${selfSpeechMemory.last}". Previous spoken line: "${selfSpeechMemory.previous}".`,
-        `Current feeling: "${faceState.mood}". Current face: ${vec}.`,
-        'Optional prefix: [mood:custom] [face:browY=-16..14,smile=-0.9..1,eyeOpen=0.08..1.35,blush=0..1,tilt=-0.35..0.35,lookX=-1..1,lookY=-1..1,mouthOpen=0..1]',
-        'Reply in 1 short, clear sentence.',
+        `You are Za-bye. Last spoken: "${selfSpeechMemory.last}". Previous: "${selfSpeechMemory.previous}".`,
+        `Recent speech log: ${selfSpeechMemory.formatRecentForPrompt(4)}.`,
+        `Current face: browY=${faceState.browY.toFixed(1)},smile=${faceState.smile.toFixed(2)},eyeOpen=${faceState.eyeOpen.toFixed(2)},tilt=${faceState.tilt.toFixed(2)}.`,
+        'Optional face control before reply: [mood:word] [face:browY=-16..14,smile=-0.9..1,eyeOpen=0.08..1.35,blush=0..1,tilt=-0.35..0.35,lookX=-1..1,lookY=-1..1]',
         '<|im_end|>',
         '<|im_start|>user',
-        String(englishUserText || '').trim(),
+        englishUserInput,
         '<|im_end|>',
         '<|im_start|>assistant',
         ''
       ].join('\n');
     }
 
-    function normalizeReply(raw, q) {
-      let s = String(raw || '').replace(/<\|im_start\|>[\s\S]*$/g, '').replace(/<\|im_end\|>/g, '').replace(/\s+/g, ' ').trim();
-      const prefixes = [...s.matchAll(/(\[(?:mood|face|emo):[^\]]+\]\s*)+/gi)].map(m => m[0].trim()).join(' ');
-      const body = s.replace(/\[(?:mood|face|emo):[^\]]+\]/gi, '').trim();
-      if (/\b(what is your name|who are you)\b/i.test(q)) return `${prefixes ? prefixes + ' ' : ''}My name is Za-bye.`;
-      const m = body.match(/^[^.!?]+[.!?]?/);
-      return `${prefixes ? prefixes + ' ' : ''}${(m && m[0].trim()) || body || 'I am ready to help.'}`;
-    }
-
     async function computeFullReply(userText) {
-      const { lang, useTranslation } = await resolveUserLanguage(userText);
-      const enInput = useTranslation ? await callNativeTranslate(userText, lang, 'en') : userText;
+      const userLang = detectLangCode(userText);
+      const modelInput = userLang === 'en' ? userText : await translateViaBridge(userText, userLang, 'en');
+
       if (!isModelLoaded) {
-        const msg = '[mood:รอไฟล์] [face:browY=-2,browTilt=0.14,lookX=0.45] Please load a model first.';
-        const parsed = parseFaceCommandsFromText(useTranslation ? await callNativeTranslate(msg, 'en', lang) : msg);
-        return { mood: parsed.mood, text: parsed.text };
+        const fallback = await translateViaBridge('Please load a model first.', 'en', userLang);
+        return { mood: faceState.mood, text: fallback };
       }
-      const prompt = buildFreeFacePrompt(enInput);
+
+      const prompt = buildModelPrompt(modelInput);
       try {
         let raw = '';
         if (useNativeLlm && hasNativeLlm() && typeof window.AndroidLLM.generate === 'function') {
-          raw = await new Promise(resolve => setTimeout(() => resolve(window.AndroidLLM.generate(prompt, 56, 0.35, 1.15)), 15));
+          raw = await new Promise(resolve => {
+            setTimeout(() => resolve(window.AndroidLLM.generate(prompt, 36, 0.3, 1.15)), 10);
+          });
         } else if (wllama) {
-          raw = await wllama.createCompletion(prompt, { nPredict: 56, sampling: { temp: 0.35, penalty_repeat: 1.15 }, stopTokens: ['<|im_end|>', '<|im_start|>'] });
+          raw = await wllama.createCompletion(prompt, {
+            nPredict: 36,
+            sampling: { temp: 0.3, penalty_repeat: 1.15 },
+            stopTokens: ['<|im_end|>', '<|im_start|>']
+          });
         }
-        const enReply = normalizeReply(raw, enInput);
-        const parsed = parseFaceCommandsFromText(useTranslation ? await callNativeTranslate(enReply, 'en', lang) : enReply);
-        return { mood: parsed.mood, text: parsed.text };
+
+        const cleaned = String(raw || '')
+          .replace(/<\|im_start\|>[\s\S]*$/g, '')
+          .replace(/<\|im_end\|>/g, '')
+          .trim();
+        const parsed = parseFaceCommandsFromText(cleaned);
+        let speechEn = parsed.text.split(/[.!?]/)[0].trim();
+        if (isGibberish(speechEn)) speechEn = 'Hmm.';
+
+        const finalText = userLang === 'en' ? speechEn : (await translateViaBridge(speechEn, 'en', userLang)).trim();
+        return {
+          mood: parsed.mood || faceState.mood,
+          text: isGibberish(finalText) ? speechEn : finalText
+        };
       } catch (_) {
-        const fb = useTranslation ? await callNativeTranslate('I am ready to help.', 'en', lang) : 'I am ready to help.';
-        return { mood: faceState.mood, text: fb };
+        const fallback = await translateViaBridge('Hmm.', 'en', userLang);
+        return { mood: faceState.mood, text: fallback };
       }
     }
 
@@ -805,66 +1503,152 @@
       const inp = document.getElementById('msg-input');
       const text = inp.value.trim();
       if (!text) return;
-      isBusy = true; inp.value = '';
-      const chat = getActiveChat(); chat.messages.push({ role: 'user', content: text }); saveState(); render();
+      isBusy = true;
+      inp.value = '';
+
+      const chat = getActiveChat();
+      chat.messages.push({ role: 'user', content: text });
+      saveState();
+      render();
+
       const box = document.getElementById('messages');
-      const row = document.createElement('div'); row.className = 'row';
+      const row = document.createElement('div');
+      row.className = 'row';
       row.innerHTML = '<div class="pulse-dots"><span></span><span></span><span></span></div>';
-      box.appendChild(row); box.scrollTop = box.scrollHeight;
+      box.appendChild(row);
+      box.scrollTop = box.scrollHeight;
+
       const { mood, text: reply } = await computeFullReply(text);
-      selfSpeechMemory.record(reply);
-      chat.messages.push({ role: 'assistant', mood, content: reply }); saveState(); isBusy = false; render();
+      selfSpeechMemory.record(reply, mood, 'chat');
+      chat.messages.push({ role: 'assistant', mood, content: reply });
+      saveState();
+      isBusy = false;
+      render();
     };
+
+    // --- Always-On Mic + Error Handling ---
+    function scheduleMicRestart(delayMs = 200) {
+      if (restartTimer) clearTimeout(restartTimer);
+      if (!keepMicOpen || micPermissionBlocked) return;
+      if (!document.getElementById('call-modal').classList.contains('active')) return;
+      restartTimer = setTimeout(() => {
+        if (!keepMicOpen || micPermissionBlocked || !recognition) return;
+        try {
+          recognition.start();
+        } catch (_) {}
+      }, delayMs);
+    }
 
     function startAlwaysOnMic() {
       const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if (!SR) { document.getElementById('call-status').textContent = 'พิมพ์ส่งในช่องได้เลย'; return; }
+      const st = document.getElementById('call-status');
+      if (!SR) {
+        if (st) st.textContent = 'เครื่องไม่รองรับ SpeechRecognition • พิมพ์ส่งในช่องได้เลย';
+        return;
+      }
+
       keepMicOpen = true;
+      micPermissionBlocked = false;
+      retryCount = 0;
+
       const btn = document.getElementById('mic-btn');
-      btn.textContent = 'ไมค์เปิดตลอด (กดปิด)'; btn.classList.add('mic-live');
-      if (restartTimer) { clearTimeout(restartTimer); restartTimer = null; }
-      if (recognition) { try { recognition.stop(); } catch (_) {} }
+      btn.textContent = 'ไมค์เปิดตลอด (กดปิด)';
+      btn.classList.add('mic-live');
+
+      if (restartTimer) {
+        clearTimeout(restartTimer);
+        restartTimer = null;
+      }
+      if (recognition) {
+        try { recognition.abort(); } catch (_) {}
+      }
 
       recognition = new SR();
       recognition.lang = 'th-TH';
       recognition.interimResults = false;
       recognition.continuous = false;
 
+      recognition.onstart = () => {
+        retryCount = 0;
+        if (rig.speaking) window.interruptSpeech();
+        if (st && document.getElementById('call-modal').classList.contains('active')) {
+          st.textContent = 'ไมค์เปิดตลอด • กำลังฟัง';
+        }
+      };
+
       recognition.onspeechstart = () => {
         if (rig.speaking) window.interruptSpeech();
       };
+
       recognition.onresult = async e => {
         window.interruptSpeech();
         const spoken = e.results?.[0]?.[0]?.transcript?.trim();
         if (spoken) await sendCallText(spoken);
       };
-      recognition.onend = () => {
-        if (!keepMicOpen || !document.getElementById('call-modal').classList.contains('active')) return;
-        restartTimer = setTimeout(() => {
-          if (keepMicOpen) { try { recognition.start(); } catch (_) {} }
-        }, 180);
+
+      recognition.onerror = e => {
+        const err = e?.error || 'unknown';
+        if (err === 'not-allowed' || err === 'service-not-allowed') {
+          micPermissionBlocked = true;
+          keepMicOpen = false;
+          btn.textContent = 'เปิดไมค์ตลอด';
+          btn.classList.remove('mic-live');
+          if (st) st.textContent = 'ไม่ได้รับอนุญาตใช้ไมค์ • กรุณาเปิดสิทธิ์ไมค์';
+          return;
+        }
+        if (err === 'audio-capture') {
+          if (st) st.textContent = 'ไม่พบฮาร์ดแวร์ไมค์ • ลองเช็กอุปกรณ์';
+          retryCount = Math.min(retryCount + 1, 5);
+          scheduleMicRestart(1500 * retryCount);
+          return;
+        }
+        if (err === 'no-speech' || err === 'aborted' || err === 'network') {
+          retryCount = Math.min(retryCount + 1, 4);
+          scheduleMicRestart(350 * retryCount);
+          return;
+        }
+        retryCount = Math.min(retryCount + 1, 4);
+        scheduleMicRestart(700 * retryCount);
       };
-      try { recognition.start(); } catch (_) {}
+
+      recognition.onend = () => {
+        scheduleMicRestart(180);
+      };
+
+      try {
+        recognition.start();
+      } catch (_) {
+        scheduleMicRestart(400);
+      }
     }
 
     function stopMicExplicitly() {
       keepMicOpen = false;
-      if (restartTimer) { clearTimeout(restartTimer); restartTimer = null; }
+      if (restartTimer) {
+        clearTimeout(restartTimer);
+        restartTimer = null;
+      }
       const btn = document.getElementById('mic-btn');
-      btn.textContent = 'เปิดไมค์ตลอด'; btn.classList.remove('mic-live');
-      if (recognition) { try { recognition.stop(); } catch (_) {} }
+      btn.textContent = 'เปิดไมค์ตลอด';
+      btn.classList.remove('mic-live');
+      if (recognition) {
+        try { recognition.abort(); } catch (_) {}
+      }
     }
 
-    window.toggleMic = () => { if (keepMicOpen) stopMicExplicitly(); else startAlwaysOnMic(); };
+    window.toggleMic = () => {
+      if (keepMicOpen) stopMicExplicitly();
+      else startAlwaysOnMic();
+    };
 
     window.openCall = () => {
       const chat = getActiveChat();
-      const lastAssistants = chat.messages.filter(m => m.role === 'assistant').map(m => m.content);
-      if (lastAssistants.length) selfSpeechMemory.history = lastAssistants.slice(-12);
+      selfSpeechMemory.syncFromChat(chat.messages);
       syncFaceBadges();
       document.getElementById('call-modal').classList.add('active');
       startAlwaysOnMic();
     };
+
     window.endCall = () => {
       stopMicExplicitly();
       window.interruptSpeech();
@@ -875,15 +1659,17 @@
       if (!text) return;
       window.interruptSpeech();
       isBusy = true;
-      applyFreeFormFaceParams({ lookX: 0.45, lookY: -0.25, browTilt: 0.14 }, 'กำลังคิด');
       document.getElementById('call-status').textContent = 'กำลังคิด...';
+
       const { mood, text: reply } = await computeFullReply(text);
       const chat = getActiveChat();
       chat.messages.push({ role: 'user', content: text }, { role: 'assistant', mood, content: reply });
-      saveState(); render();
+      saveState();
+      render();
+
       document.getElementById('call-status').textContent = `กำลังพูด (${mood}) • พูดแทรกได้`;
       isBusy = false;
-      speakInCallOnly(reply);
+      speakInCallOnly(reply, mood);
     }
 
     window.sendCallMessage = async () => {
@@ -895,19 +1681,33 @@
     };
 
     function render() {
-      const list = document.getElementById('chat-list'); list.innerHTML = '';
+      const list = document.getElementById('chat-list');
+      list.innerHTML = '';
       state.chats.forEach(c => {
         const d = document.createElement('div');
         d.className = 'chat-item' + (c.id === state.activeId ? ' active' : '');
-        d.textContent = c.title; d.onclick = () => switchChat(c.id); list.appendChild(d);
+        d.textContent = c.title;
+        d.onclick = () => switchChat(c.id);
+        list.appendChild(d);
       });
-      const chat = getActiveChat(); const box = document.getElementById('messages'); box.innerHTML = '';
+
+      const chat = getActiveChat();
+      const box = document.getElementById('messages');
+      box.innerHTML = '';
       chat.messages.forEach(m => {
-        const row = document.createElement('div'); row.className = 'row';
+        const row = document.createElement('div');
+        row.className = 'row';
         if (m.role === 'assistant' && m.mood) {
-          const meta = document.createElement('div'); meta.className = 'face-meta'; meta.textContent = `ความรู้สึก: ${m.mood}`; row.appendChild(meta);
+          const meta = document.createElement('div');
+          meta.className = 'face-meta';
+          meta.textContent = `ความรู้สึก: ${m.mood}`;
+          row.appendChild(meta);
         }
-        const b = document.createElement('div'); b.className = `bubble ${m.role}`; b.textContent = m.content; row.appendChild(b); box.appendChild(row);
+        const b = document.createElement('div');
+        b.className = `bubble ${m.role}`;
+        b.textContent = m.content;
+        row.appendChild(b);
+        box.appendChild(row);
       });
       box.scrollTop = box.scrollHeight;
     }
